@@ -23,7 +23,7 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 **Khác**
 - Tên hiển thị của hai người đổi được bất cứ lúc nào trong Cài đặt
 - Giao diện sáng, tối
-- Tự đồng bộ vài giây một lần khi đang mở
+- Tự đồng bộ khoảng 2 giây một lần khi đang mở
 
 ## Cài đặt
 
@@ -114,13 +114,13 @@ cd android && ./gradlew assembleDebug
 ## Cấu trúc dữ liệu
 
 ```
-chat/2026/12/08.json      tin nhắn theo ngày
+chat/2026/12/08/u1.json   tin nhắn theo ngày, mỗi người một file
 images/2026/12/<id>.jpg   ảnh
 stickers/<id>.png         sticker riêng
 stickers.json             danh sách sticker riêng
 projects.json             dự án và nhiệm vụ
 members.json              tên hiển thị
-reads.json                mốc đã xem
+state/u1.json             mốc đã xem của từng người
 ```
 
 ## Lưu ý

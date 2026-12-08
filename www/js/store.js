@@ -22,11 +22,14 @@ export class GitHubStore {
     this.lastOwnHead = null;
     this.lastOwnAt = 0;
     this.rateRemaining = null;
+    this.writeSeq = 0;
+    this.refEtag = null;
   }
 
-  async req(path, { method = 'GET', body, accept, raw } = {}) {
+  async req(path, { method = 'GET', body, accept, raw, etag } = {}) {
     const headers = { Authorization: `Bearer ${this.cfg.token}`, Accept: accept || 'application/vnd.github+json' };
     if (body) headers['Content-Type'] = 'application/json';
+    if (etag) headers['If-None-Match'] = etag;
     let res;
     try {
       res = await fetch(path.startsWith('http') ? path : this.base + path, {
@@ -37,6 +40,7 @@ export class GitHubStore {
     }
     const rl = res.headers.get('x-ratelimit-remaining');
     if (rl != null) this.rateRemaining = +rl;
+    if (res.status === 304) return { notModified: true };
     if (!res.ok) {
       let msg = '';
       try { msg = (await res.json()).message || ''; } catch {}
@@ -46,7 +50,9 @@ export class GitHubStore {
     }
     if (raw) return res.blob();
     if (res.status === 204) return null;
-    return res.json();
+    const json = await res.json();
+    if (json && typeof json === 'object') Object.defineProperty(json, '_etag', { value: res.headers.get('etag') });
+    return json;
   }
 
   async init() {
@@ -69,7 +75,10 @@ export class GitHubStore {
   }
 
   async snapshot() {
-    const ref = await this.req(`/git/ref/heads/${encodeURIComponent(this.branch)}`);
+    const seq = this.writeSeq;
+    const ref = await this.req(`/git/ref/heads/${encodeURIComponent(this.branch)}`, { etag: this.dirty ? null : this.refEtag });
+    if (ref.notModified) return false;
+    this.refEtag = ref._etag;
     const sha = ref.object.sha;
     if (sha === this.head && !this.dirty) return false;
     if (this.lastOwnHead && sha !== this.lastOwnHead && Date.now() - this.lastOwnAt < 30000) {
@@ -79,6 +88,7 @@ export class GitHubStore {
       } catch {}
     }
     const tree = await this.req(`/git/trees/${sha}?recursive=1`);
+    if (seq !== this.writeSeq) { this.dirty = true; this.refEtag = null; return false; }
     const files = new Map();
     for (const t of tree.tree) if (t.type === 'blob') files.set(t.path, t.sha);
     this.files = files;
@@ -111,6 +121,7 @@ export class GitHubStore {
     if (parent && parent === prevHead) { this.head = commit.sha; } else { this.dirty = true; }
     this.lastOwnHead = commit.sha;
     this.lastOwnAt = Date.now();
+    this.writeSeq++;
   }
 
   update(path, mutate, def, message) {
@@ -131,7 +142,7 @@ export class GitHubStore {
           this._afterWrite(res, path, prevHead);
           return next;
         } catch (e) {
-          if (e.status === 409 || e.status === 422) { await sleep(250 + Math.random() * 900 * (attempt + 1)); continue; }
+          if (e.status === 409 || e.status === 422) { await sleep(120 + Math.random() * 300 * (attempt + 1)); continue; }
           throw e;
         }
       }

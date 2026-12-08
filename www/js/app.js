@@ -73,7 +73,8 @@ function dayLabel(ts) {
   if (k(d) === k(y)) return 'Hôm qua';
   return `${WD[d.getDay()]}, ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
-const dayPath = (ts) => { const d = new Date(ts); return `chat/${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}.json`; };
+const dayKey = (ts) => { const d = new Date(ts); return `chat/${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`; };
+const keyOfPath = (p) => p.replace(/\/u[12]\.json$|\.json$/, '');
 const fmtDate = (s) => { if (!s) return ''; const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const linkify = (text) => esc(text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
@@ -114,7 +115,7 @@ const S = {
   pending: new Map(),
   projects: { projects: [] }, projSha: null,
   stickers: [], stickSha: null,
-  reads: {}, readsSha: null, membersSha: null,
+  reads: {}, readShas: {}, membersSha: null, msgFile: new Map(),
   openProject: null, filter: 'all',
   replyTo: null, picker: null, pickerTab: 'builtin',
   online: true, lastSync: 0, syncing: false, ready: false,
@@ -348,9 +349,11 @@ async function afterUnlock() {
 async function seedDemo() {
   const now = Date.now();
   const st = S.store;
-  await st.update(dayPath(now), () => [
+  await st.update(`${dayKey(now)}/u2.json`, () => [
     { id: uid(), from: 'u2', type: 'text', text: 'Chào Minh, đây là bản dùng thử Duanma.', ts: now - 600000 },
     { id: uid(), from: 'u2', type: 'sticker', sticker: 'b:chao', ts: now - 590000 },
+  ], []);
+  await st.update(`${dayKey(now)}/u1.json`, () => [
     { id: uid(), from: 'u1', type: 'text', text: 'Mở thêm một tab, chọn người còn lại để thử nhắn qua lại.', ts: now - 500000 },
   ], []);
   await st.update('projects.json', () => ({
@@ -370,7 +373,7 @@ async function seedDemo() {
 let syncTimer = null;
 function scheduleSync(ms) {
   clearTimeout(syncTimer);
-  const delay = ms ?? (document.hidden ? 30000 : S.tab === 'chat' ? 3500 : 6000);
+  const delay = ms ?? (document.hidden ? 30000 : S.tab === 'chat' ? 2000 : 5000);
   syncTimer = setTimeout(async () => {
     try { await sync(); } catch (e) { handleSyncError(e); }
     scheduleSync();
@@ -398,13 +401,15 @@ async function sync(force = false) {
     S.lastSync = Date.now();
     if (!changed && !force) { renderTopbar(); return; }
 
-    S.allDays = st.list('chat/').filter((p) => p.endsWith('.json')).sort();
-    if (S.loadedDays.size === 0) S.allDays.slice(-5).forEach((p) => S.loadedDays.add(p));
-    S.allDays.slice(-2).forEach((p) => S.loadedDays.add(p));
+    const chatFiles = st.list('chat/').filter((p) => p.endsWith('.json'));
+    S.allDays = [...new Set(chatFiles.map(keyOfPath))].sort();
+    if (S.loadedDays.size === 0) S.allDays.slice(-5).forEach((k) => S.loadedDays.add(k));
+    S.allDays.slice(-2).forEach((k) => S.loadedDays.add(k));
 
     const jobs = [];
     const beforeIds = new Set(allMessages().map((m) => m.id));
-    for (const p of S.loadedDays) {
+    for (const p of chatFiles) {
+      if (!S.loadedDays.has(keyOfPath(p))) continue;
       const sha = st.files.get(p);
       if (sha && sha !== S.dayShas.get(p)) jobs.push(st.readJson(p, []).then((arr) => { S.days.set(p, arr); S.dayShas.set(p, sha); }));
     }
@@ -414,7 +419,10 @@ async function sync(force = false) {
     };
     watch('projects.json', 'projSha', { projects: [] }, (d) => { S.projects = d; });
     watch('stickers.json', 'stickSha', [], (d) => { S.stickers = d; });
-    watch('reads.json', 'readsSha', {}, (d) => { S.reads = d; });
+    for (const u of UIDS) {
+      const path = `state/${u}.json`, sha = st.files.get(path);
+      if (sha && sha !== S.readShas[u]) jobs.push(st.readJson(path, {}).then((d) => { S.reads[u] = d.lastRead || 0; S.readShas[u] = sha; }));
+    }
     watch('members.json', 'membersSha', {}, (d) => { S.members = d; });
     await Promise.all(jobs);
 
@@ -441,8 +449,36 @@ function notifyIncoming(m) {
 
 function allMessages() {
   const map = new Map();
-  for (const arr of S.days.values()) for (const m of arr) map.set(m.id, m);
-  for (const m of S.pending.values()) if (!map.has(m.id)) map.set(m.id, m);
+  const reacts = [];
+  S.msgFile.clear();
+  for (const [path, arr] of S.days) {
+    for (const m of arr) {
+      if (m.kind === 'react') reacts.push(m);
+      else { map.set(m.id, m); S.msgFile.set(m.id, path); }
+    }
+  }
+  for (const m of S.pending.values()) {
+    if (m.kind === 'react') reacts.push(m);
+    else if (!map.has(m.id)) map.set(m.id, m);
+  }
+  if (reacts.length) {
+    const seen = new Set();
+    const byTarget = new Map();
+    reacts.sort((a, b) => a.ts - b.ts).forEach((r) => {
+      if (seen.has(r.id)) return;
+      seen.add(r.id);
+      const o = byTarget.get(r.target) || {};
+      o[r.from] = r.emoji || null;
+      byTarget.set(r.target, o);
+    });
+    for (const [target, o] of byTarget) {
+      const m = map.get(target);
+      if (!m) continue;
+      const reactions = { ...(m.reactions || {}) };
+      for (const [u, e] of Object.entries(o)) { if (e) reactions[u] = e; else delete reactions[u]; }
+      map.set(target, { ...m, reactions });
+    }
+  }
   return [...map.values()].sort((a, b) => a.ts - b.ts);
 }
 
@@ -461,12 +497,15 @@ function markRead() {
   LS.set('lastRead', lastTs);
   updateBadge();
   clearTimeout(readTimer);
-  readTimer = setTimeout(() => {
+  const write = () => {
     if ((S.reads[S.me] || 0) >= lastTs) return;
-    S.store.update('reads.json', (r) => { if ((r[S.me] || 0) >= lastTs) return undefined; r[S.me] = lastTs; return r; }, {}, `${nameOf(S.me)} đã xem`)
-      .then((r) => { if (r) { S.reads = r; S.readsSha = S.store.files.get('reads.json'); } })
+    if (S.pending.size) { readTimer = setTimeout(write, 1500); return; }
+    const path = `state/${S.me}.json`;
+    S.store.update(path, (r) => { if ((r.lastRead || 0) >= lastTs) return undefined; r.lastRead = lastTs; return r; }, {}, `${nameOf(S.me)} đã xem`)
+      .then((r) => { if (r) { S.reads[S.me] = r.lastRead; S.readShas[S.me] = S.store.files.get(path); } })
       .catch(() => {});
-  }, 1500);
+  };
+  readTimer = setTimeout(write, 1200);
 }
 
 function renderShell() {
@@ -562,6 +601,7 @@ function renderChat() {
   const prevH = sc.scrollHeight, prevTop = sc.scrollTop;
 
   const msgs = allMessages();
+  S._msgIndex = new Map(msgs.map((x) => [x.id, x]));
   const olderAvail = S.allDays.some((p) => !S.loadedDays.has(p));
   let html = olderAvail ? '<button class="btn ghost small load-older" id="older">Xem tin nhắn cũ hơn</button>' : '';
   if (!msgs.length) html += `<div class="empty"><div class="big">💬</div>Chưa có tin nhắn nào.<br>Hãy gửi tin đầu tiên cho ${esc(nameOf(S.other))}.</div>`;
@@ -573,7 +613,7 @@ function renderChat() {
     if (dl !== lastDay) { html += `<div class="day-sep">${dl}</div>`; lastDay = dl; prev = null; }
     const mine = m.from === S.me;
     const cont = prev && prev.from === m.from && m.ts - prev.ts < 5 * 60000;
-    html += renderMsg(m, mine, cont, m === myLast && otherRead >= m.ts);
+    html += renderMsg(m, mine, cont, m === myLast && otherRead >= m.ts, m === myLast);
     prev = m;
   }
   list.innerHTML = html;
@@ -587,7 +627,7 @@ function renderChat() {
   markRead();
 }
 
-function renderMsg(m, mine, cont, seen) {
+function renderMsg(m, mine, cont, seen, last) {
   const cls = `msg ${mine ? 'mine' : ''} ${cont ? 'cont' : 'first-in-group'}`;
   let inner = '';
   if (m.deleted) inner = '<div class="bubble deleted">Tin nhắn đã được thu hồi</div>';
@@ -608,7 +648,7 @@ function renderMsg(m, mine, cont, seen) {
   }
   let quote = '';
   if (m.replyTo && !m.deleted) {
-    const r = allMessages().find((x) => x.id === m.replyTo);
+    const r = S._msgIndex && S._msgIndex.get(m.replyTo);
     quote = `<div class="reply-quote">↪ ${esc(r ? `${nameOf(r.from)}: ${msgPreview(r)}` : 'Tin nhắn')}</div>`;
   }
   const reacts = m.reactions && Object.keys(m.reactions).length && !m.deleted
@@ -616,8 +656,9 @@ function renderMsg(m, mine, cont, seen) {
   const p = S.pending.get(m.id);
   let meta = '';
   if (p && p.status === 'error') meta = `<div class="meta err">Chưa gửi được · <button class="link" data-retry="${m.id}">Gửi lại</button> · <button class="link" data-drop="${m.id}">Bỏ</button></div>`;
-  else if (p) meta = '<div class="meta">Đang gửi...</div>';
+  else if (p) meta = '<div class="meta sending">Đang gửi</div>';
   else if (seen) meta = `<div class="meta">${hhmm(m.ts)} · Đã xem</div>`;
+  else if (last) meta = `<div class="meta">${hhmm(m.ts)} · Đã gửi</div>`;
   else if (!cont || mine) meta = `<div class="meta">${hhmm(m.ts)}</div>`;
   return `<div class="${cls}" data-mid="${m.id}">${quote}${inner}${reacts}${meta}</div>`;
 }
@@ -625,8 +666,8 @@ function renderMsg(m, mine, cont, seen) {
 const msgPreview = (m) => (m.deleted ? 'Đã thu hồi' : m.type === 'image' ? '📷 Ảnh' : m.type === 'sticker' ? 'Sticker' : (m.text || '').slice(0, 80));
 
 async function loadOlder() {
-  const unloaded = S.allDays.filter((p) => !S.loadedDays.has(p));
-  unloaded.slice(-5).forEach((p) => S.loadedDays.add(p));
+  const unloaded = S.allDays.filter((k) => !S.loadedDays.has(k));
+  unloaded.slice(-5).forEach((k) => S.loadedDays.add(k));
   S._keepOlder = true;
   S.store.dirty = true;
   try { await sync(true); } catch (e) { handleSyncError(e); }
@@ -696,32 +737,63 @@ async function sendMessage(partial, extra = {}) {
   S.pending.set(msg.id, { ...msg, status: 'sending', ...extra });
   renderChat();
   scrollChatBottom();
-  await deliver(msg.id);
+  flushOutbox();
 }
 
-async function deliver(id) {
-  const p = S.pending.get(id);
-  if (!p) return;
-  const { status, localUrl, upload, ...msg } = p;
+function applyFile(path, arr) {
+  S.days.set(path, arr);
+  S.dayShas.set(path, S.store.files.get(path));
+  const k = keyOfPath(path);
+  S.loadedDays.add(k);
+  if (!S.allDays.includes(k)) { S.allDays.push(k); S.allDays.sort(); }
+}
+
+let flushing = false;
+async function flushOutbox() {
+  if (flushing) return;
+  flushing = true;
   try {
-    if (upload && !upload.done) {
-      await S.store.putBinary(msg.img.path, upload.b64, `${nameOf(S.me)}: ảnh`, upload.mime);
-      upload.done = true;
-      if (localUrl) imgUrlCache.set(msg.img.path, localUrl);
+    for (;;) {
+      const batch = [...S.pending.values()].filter((p) => p.status === 'sending');
+      if (!batch.length) break;
+      let failed = null;
+      for (const p of batch) {
+        if (!p.upload || p.upload.done) continue;
+        try {
+          await S.store.putBinary(p.img.path, p.upload.b64, `${nameOf(S.me)}: ảnh`, p.upload.mime);
+          p.upload.done = true;
+          if (p.localUrl) imgUrlCache.set(p.img.path, p.localUrl);
+        } catch (e) { p.status = 'error'; failed = e; }
+      }
+      const groups = new Map();
+      for (const p of batch) {
+        if (p.status !== 'sending') continue;
+        const { status, localUrl, upload, ...entry } = p;
+        const path = `${dayKey(entry.ts)}/${S.me}.json`;
+        if (!groups.has(path)) groups.set(path, []);
+        groups.get(path).push(entry);
+      }
+      for (const [path, entries] of groups) {
+        try {
+          const arr = await S.store.update(path, (a) => { for (const e of entries) if (!a.some((x) => x.id === e.id)) a.push(e); return a; }, [], `${nameOf(S.me)}: tin nhắn`);
+          applyFile(path, arr);
+          entries.forEach((e) => S.pending.delete(e.id));
+        } catch (e) {
+          failed = e;
+          entries.forEach((x) => { const p = S.pending.get(x.id); if (p) p.status = 'error'; });
+        }
+      }
+      if (failed) {
+        console.warn(failed);
+        toast(failed.offline ? 'Không có mạng, tin nhắn chưa gửi được' : 'Gửi lỗi: ' + failed.message);
+        [...S.pending.values()].filter((p) => p.kind === 'react' && p.status === 'error').forEach((p) => S.pending.delete(p.id));
+      }
+      if (S.tab === 'chat') renderChat();
+      if (failed) break;
     }
-    const path = dayPath(msg.ts);
-    const arr = await S.store.update(path, (a) => { if (!a.some((x) => x.id === msg.id)) a.push(msg); return a; }, [], `${nameOf(S.me)}: tin nhắn`);
-    S.days.set(path, arr);
-    S.dayShas.set(path, S.store.files.get(path));
-    S.loadedDays.add(path);
-    if (!S.allDays.includes(path)) S.allDays.push(path);
-    S.pending.delete(id);
-  } catch (e) {
-    console.warn(e);
-    p.status = 'error';
-    toast(e.offline ? 'Không có mạng, tin nhắn chưa gửi được' : 'Gửi lỗi: ' + e.message);
+  } finally {
+    flushing = false;
   }
-  if (S.tab === 'chat') renderChat();
 }
 
 function retrySend(id) {
@@ -729,7 +801,7 @@ function retrySend(id) {
   if (!p) return;
   p.status = 'sending';
   renderChat();
-  deliver(id);
+  flushOutbox();
 }
 
 $('#file-image').addEventListener('change', async (e) => {
@@ -749,17 +821,27 @@ $('#file-image').addEventListener('change', async (e) => {
 });
 
 async function updateMessage(id, fn, label) {
-  const m = allMessages().find((x) => x.id === id);
-  if (!m) return;
-  const path = dayPath(m.ts);
-  fn(m);
+  allMessages();
+  const path = S.msgFile.get(id);
+  if (!path) return;
+  const local = S.days.get(path).find((x) => x.id === id);
+  if (local) fn(local);
   renderChat();
   try {
     const arr = await S.store.update(path, (a) => { const t = a.find((x) => x.id === id); if (t) fn(t); return a; }, [], label);
-    S.days.set(path, arr);
-    S.dayShas.set(path, S.store.files.get(path));
+    applyFile(path, arr);
   } catch (e) { toast('Lỗi: ' + e.message); }
   renderChat();
+}
+
+function react(id, emoji) {
+  const m = allMessages().find((x) => x.id === id);
+  if (!m) return;
+  const cur = m.reactions && m.reactions[S.me];
+  const ev = { id: uid(), kind: 'react', target: id, emoji: cur === emoji ? null : emoji, from: S.me, ts: Date.now() };
+  S.pending.set(ev.id, { ...ev, status: 'sending' });
+  renderChat();
+  flushOutbox();
 }
 
 function messageMenu(id) {
@@ -782,8 +864,7 @@ function messageMenu(id) {
       const r = e.target.closest('[data-r]');
       if (r) {
         close();
-        const em = r.dataset.r;
-        return updateMessage(id, (t) => { t.reactions = t.reactions || {}; if (t.reactions[S.me] === em) delete t.reactions[S.me]; else t.reactions[S.me] = em; }, `${nameOf(S.me)} bày tỏ cảm xúc`);
+        return react(id, r.dataset.r);
       }
       const a = e.target.closest('[data-a]');
       if (!a) return;
@@ -1203,7 +1284,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng</div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.1</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.2</p>
   </div></div>`;
   $('#theme').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; LS.set('theme', b.dataset.t); applyTheme(b.dataset.t); renderSettings(); };
   view.onclick = async (e) => {
