@@ -1,0 +1,8 @@
+{
+  "appId": "com.haita.app",
+  "appName": "HaiTa",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}
