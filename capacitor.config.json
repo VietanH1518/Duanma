@@ -1,6 +1,6 @@
 {
   "appId": "com.duanma.app",
-  "appName": "Duanma",
+  "appName": "Dự án ma",
   "webDir": "www",
   "android": {
     "allowMixedContent": false
