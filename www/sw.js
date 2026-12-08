@@ -1,4 +1,4 @@
-const CACHE = 'duanma-shell-v4';
+const CACHE = 'duanma-shell-v5';
 const SHELL = ['./', 'index.html', 'config.js', 'css/app.css', 'js/app.js', 'js/store.js', 'js/crypto.js', 'js/stickers.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {

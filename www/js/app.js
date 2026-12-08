@@ -373,7 +373,9 @@ async function seedDemo() {
 let syncTimer = null;
 function scheduleSync(ms) {
   clearTimeout(syncTimer);
-  const delay = ms ?? (document.hidden ? 30000 : S.tab === 'chat' ? 2000 : 5000);
+  const left = S.store && S.store.rateRemaining;
+  const slow = left != null && left < 300 ? 6 : left != null && left < 1000 ? 3 : 1;
+  const delay = ms ?? (document.hidden ? 30000 : (S.tab === 'chat' ? 2000 : 5000) * slow);
   syncTimer = setTimeout(async () => {
     try { await sync(); } catch (e) { handleSyncError(e); }
     scheduleSync();
@@ -388,7 +390,7 @@ function handleSyncError(e) {
   S.online = false;
   renderTopbar();
   if (e.status === 401) toast('Token GitHub không hợp lệ hoặc đã hết hạn. Hãy tạo mã cấu hình mới.', 5000);
-  else if (e.status === 403 && S.store.rateRemaining === 0) toast('Đã vượt giới hạn GitHub API, sẽ thử lại sau', 4000);
+  else if (e.status === 403 || e.status === 429) { S.store.rateRemaining = 0; toast('Đã dùng hết lượt GitHub API trong giờ này, ứng dụng sẽ đồng bộ chậm lại', 5000); }
 }
 
 async function sync(force = false) {
@@ -500,6 +502,9 @@ function markRead() {
   const write = () => {
     if ((S.reads[S.me] || 0) >= lastTs) return;
     if (S.pending.size) { readTimer = setTimeout(write, 1500); return; }
+    const wait = (S.lastReadWrite || 0) + 20000 - Date.now();
+    if (wait > 0) { readTimer = setTimeout(write, wait); return; }
+    S.lastReadWrite = Date.now();
     const path = `state/${S.me}.json`;
     S.store.update(path, (r) => { if ((r.lastRead || 0) >= lastTs) return undefined; r.lastRead = lastTs; return r; }, {}, `${nameOf(S.me)} đã xem`)
       .then((r) => { if (r) { S.reads[S.me] = r.lastRead; S.readShas[S.me] = S.store.files.get(path); } })
