@@ -24,6 +24,8 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Tên hiển thị của hai người đổi được bất cứ lúc nào trong Cài đặt
 - Giao diện sáng, tối
 - Tự đồng bộ khoảng 2 giây một lần khi đang mở
+- Lưu tin nhắn và dự án trên máy, mở lại là hiện ngay, chỉ tải phần mới
+- Tin nhắn soạn khi mất mạng được giữ lại và tự gửi khi có mạng
 
 ## Cài đặt
 

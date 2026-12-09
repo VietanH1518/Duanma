@@ -97,6 +97,17 @@ export class GitHubStore {
     return true;
   }
 
+  exportState() { return { head: this.head, files: [...this.files], refEtag: this.refEtag, dirty: this.dirty }; }
+
+  seed(st, blobs) {
+    if (!st || !st.head) return;
+    this.head = st.head;
+    this.files = new Map(st.files);
+    this.refEtag = st.dirty ? null : st.refEtag;
+    this.dirty = !!st.dirty;
+    for (const [sha, data] of blobs) if (sha) this.blobCache.set(sha, data);
+  }
+
   list(prefix) { return [...this.files.keys()].filter((p) => p.startsWith(prefix)); }
   has(path) { return this.files.has(path); }
 

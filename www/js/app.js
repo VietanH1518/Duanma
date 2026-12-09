@@ -1,6 +1,7 @@
 import { encryptConfig, decryptConfig, isConfigCode, bytesToB64 } from './crypto.js';
 import { GitHubStore, DemoStore } from './store.js';
 import { BUILTIN, EMOJI_STICKERS, EMOJIS, builtinUrl } from './stickers.js';
+import { idbGet, idbSet, idbClear } from './cache.js';
 
 const APP = 'Duanma';
 const $ = (s, el = document) => el.querySelector(s);
@@ -240,7 +241,7 @@ function renderCreate() {
       if (!info.private && !confirm('Repo này đang công khai, ai cũng đọc được tin nhắn. Vẫn tiếp tục?')) throw new Error('Hãy chuyển repo sang Private');
       const code = await encryptConfig(cfg, $('#pw').value);
       LS.set('code', code);
-      renderCodeShare(code, () => { S.cfg = cfg; SS.set({ cfg }); afterUnlock(); });
+      renderCodeShare(code, () => { S.cfg = cfg; LS.set('session', { cfg }); afterUnlock(); });
     } catch (e) {
       err(e.status === 401 ? 'Token không đúng hoặc đã hết hạn' : e.status === 404 ? 'Không tìm thấy repo, hãy kiểm tra tên repo và quyền của token' : e.message);
       btn.disabled = false; btn.textContent = 'Tạo mã cấu hình';
@@ -325,6 +326,50 @@ function startDemo() {
   afterUnlock();
 }
 
+const cacheKey = () => `data:${S.cfg.owner}/${S.cfg.repo}`;
+let saveTimer = null;
+function saveCache() {
+  if (S.demo || !S.restored) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const pending = [...S.pending.values()].map(({ localUrl, ...p }) => p);
+    idbSet(cacheKey(), {
+      v: 1, at: Date.now(),
+      store: S.store.exportState(),
+      days: [...S.days], dayShas: [...S.dayShas], loadedDays: [...S.loadedDays], allDays: S.allDays,
+      projects: S.projects, projSha: S.projSha,
+      stickers: S.stickers, stickSha: S.stickSha,
+      members: S.members, membersSha: S.membersSha,
+      reads: S.reads, readShas: S.readShas,
+      pending,
+    });
+  }, 600);
+}
+
+async function restoreCache() {
+  if (S.demo) { S.restored = true; return false; }
+  const c = await idbGet(cacheKey());
+  S.restored = true;
+  if (!c || c.v !== 1) return false;
+  S.days = new Map(c.days); S.dayShas = new Map(c.dayShas);
+  S.loadedDays = new Set(c.loadedDays); S.allDays = c.allDays || [];
+  S.projects = c.projects || { projects: [] }; S.projSha = c.projSha;
+  S.stickers = c.stickers || []; S.stickSha = c.stickSha;
+  S.members = c.members || {}; S.membersSha = c.membersSha;
+  S.reads = c.reads || {}; S.readShas = c.readShas || {};
+  for (const p of c.pending || []) {
+    const q = { ...p, status: 'sending' };
+    if (q.upload && !q.upload.done) q.localUrl = `data:${q.upload.mime};base64,${q.upload.b64}`;
+    S.pending.set(q.id, q);
+  }
+  const blobs = [];
+  for (const [path, arr] of S.days) blobs.push([S.dayShas.get(path), arr]);
+  blobs.push([S.projSha, S.projects], [S.stickSha, S.stickers], [S.membersSha, S.members]);
+  S.store.seed(c.store, blobs);
+  S.lastSync = c.at;
+  return true;
+}
+
 async function afterUnlock() {
   const me = LS.get('me');
   if (!UIDS.includes(me)) return renderWho();
@@ -333,9 +378,15 @@ async function afterUnlock() {
   if (!S.store) S.store = new GitHubStore(S.cfg);
   S.notifiedTs = Date.now();
   renderShell();
+  if (await restoreCache()) {
+    S.ready = true;
+    renderAll();
+    scrollChatBottom();
+  }
   try {
-    if (!S.demo) await S.store.init();
+    if (!S.demo && (!S.cfg.branch || !S.store.head)) await S.store.init();
     await sync(true);
+    if (S.pending.size) flushOutbox();
     if (S.demo && !S.store.has('projects.json')) await seedDemo();
   } catch (e) {
     handleSyncError(e);
@@ -390,6 +441,7 @@ function handleSyncError(e) {
   S.online = false;
   renderTopbar();
   if (e.status === 401) toast('Token GitHub không hợp lệ hoặc đã hết hạn. Hãy tạo mã cấu hình mới.', 5000);
+  else if ((e.status === 404 || e.status === 409) && !S.demo) S.store.init().catch(() => {});
   else if (e.status === 403 || e.status === 429) { S.store.rateRemaining = 0; toast('Đã dùng hết lượt GitHub API trong giờ này, ứng dụng sẽ đồng bộ chậm lại', 5000); }
 }
 
@@ -542,6 +594,7 @@ function switchTab(tab) {
 
 function renderAll() {
   if (!$('#view')) return;
+  saveCache();
   $$('#tabbar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === S.tab));
   renderTopbar();
   if (S.tab === 'chat') renderChat();
@@ -630,6 +683,7 @@ function renderChat() {
   else if (S._keepOlder) { sc.scrollTop = sc.scrollHeight - prevH + prevTop; S._keepOlder = false; }
   renderPicker();
   markRead();
+  saveCache();
 }
 
 function renderMsg(m, mine, cont, seen, last) {
@@ -1289,7 +1343,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng</div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.2</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.3</p>
   </div></div>`;
   $('#theme').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; LS.set('theme', b.dataset.t); applyTheme(b.dataset.t); renderSettings(); };
   view.onclick = async (e) => {
@@ -1302,7 +1356,7 @@ function renderSettings() {
     if (act === 'code') openSheet(`<h3>Mã cấu hình</h3><div class="code-box">${esc(savedCode() || '')}</div><div class="actions" style="margin-top:12px"><button class="btn" id="cp">Sao chép</button></div>`, (sh) => { $('#cp', sh).onclick = () => copyText(savedCode()); });
     if (act === 'chpw') changePassword();
     if (act === 'lock') { LS.del('session'); SS.del(); location.reload(); }
-    if (act === 'forget' && confirm('Đăng xuất và xoá mã cấu hình khỏi thiết bị này? Dữ liệu trên GitHub vẫn được giữ nguyên.')) { ['session', 'code', 'me', 'lastRead'].forEach(LS.del); SS.del(); caches.delete('duanma-img').catch(() => {}); location.reload(); }
+    if (act === 'forget' && confirm('Đăng xuất và xoá mã cấu hình khỏi thiết bị này? Dữ liệu trên GitHub vẫn được giữ nguyên.')) { ['session', 'code', 'me', 'lastRead'].forEach(LS.del); SS.del(); caches.delete('duanma-img').catch(() => {}); idbClear().finally(() => location.reload()); }
     if (act === 'exitdemo') { LS.del('session'); LS.del('me'); location.reload(); }
     if (act === 'wipedemo' && confirm('Xoá toàn bộ dữ liệu dùng thử?')) { localStorage.removeItem('duanma_demo_db'); ['session', 'me', 'lastRead'].forEach(LS.del); location.reload(); }
   };
