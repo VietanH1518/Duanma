@@ -172,6 +172,61 @@ export class GitHubStore {
     });
   }
 
+  putLarge(path, base64, message, onProgress) {
+    return this.serial.run(async () => {
+      const prevHead = this.head;
+      const body = JSON.stringify({ message: message || `Tải lên ${path}`, content: base64, branch: this.branch });
+      const res = await new Promise((resolve, reject) => {
+        const x = new XMLHttpRequest();
+        x.open('PUT', `${this.base}/contents/${encPath(path)}`);
+        x.setRequestHeader('Authorization', `Bearer ${this.cfg.token}`);
+        x.setRequestHeader('Accept', 'application/vnd.github+json');
+        x.setRequestHeader('Content-Type', 'application/json');
+        if (onProgress) x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+        x.onload = () => {
+          const rl = x.getResponseHeader('x-ratelimit-remaining');
+          if (rl != null) this.rateRemaining = +rl;
+          let json = null;
+          try { json = JSON.parse(x.responseText); } catch {}
+          if (x.status >= 200 && x.status < 300) return resolve(json);
+          const err = new Error(`GitHub ${x.status}${json && json.message ? ': ' + json.message : ''}`);
+          err.status = x.status;
+          reject(err);
+        };
+        x.onerror = () => { const err = new Error('Không có kết nối mạng'); err.status = 0; err.offline = true; reject(err); };
+        x.send(body);
+      });
+      this._afterWrite(res, path, prevHead);
+      return path;
+    });
+  }
+
+  deleteFile(path, message) {
+    return this.serial.run(async () => {
+      for (let attempt = 0; attempt < 4; attempt++) {
+        if (attempt > 0) { this.dirty = true; await this.snapshot(); }
+        const sha = this.files.get(path);
+        if (!sha) return false;
+        const prevHead = this.head;
+        try {
+          const res = await this.req(`/contents/${encPath(path)}`, { method: 'DELETE', body: { message: message || `Xoá ${path}`, sha, branch: this.branch } });
+          const parent = res.commit.parents && res.commit.parents[0] && res.commit.parents[0].sha;
+          this.files.delete(path);
+          if (parent && parent === prevHead) this.head = res.commit.sha; else this.dirty = true;
+          this.lastOwnHead = res.commit.sha;
+          this.lastOwnAt = Date.now();
+          this.writeSeq++;
+          return true;
+        } catch (e) {
+          if (e.status === 404) { this.files.delete(path); return false; }
+          if (e.status === 409 || e.status === 422) { await sleep(150 + Math.random() * 300); continue; }
+          throw e;
+        }
+      }
+      return false;
+    });
+  }
+
   async fetchBinary(path) {
     return this.req(`/contents/${encPath(path)}?ref=${encodeURIComponent(this.branch)}`, {
       accept: 'application/vnd.github.raw+json', raw: true,
@@ -216,6 +271,18 @@ export class DemoStore {
     db.files[path] = `data:${mime};base64,${base64}`;
     this._save(db);
     return path;
+  }
+  async putLarge(path, base64, message, onProgress, mime) {
+    const r = await this.putBinary(path, base64, message, mime);
+    if (onProgress) onProgress(1);
+    return r;
+  }
+  async deleteFile(path) {
+    const db = this._db();
+    if (!(path in db.files)) return false;
+    delete db.files[path];
+    this._save(db);
+    return true;
   }
   async fetchBinary(path) {
     const db = this._db();

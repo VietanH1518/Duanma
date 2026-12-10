@@ -20,6 +20,13 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Tổng hợp chi phí, ngân sách còn lại, cảnh báo khi vượt ngân sách
 - Gõ nhanh `Mua sơn 1.2tr` sẽ tự điền chi phí 1.200.000 ₫
 
+**Story**
+- Mỗi dự án có một mục Story để lưu ảnh và video làm kỷ niệm
+- Thêm nhiều ảnh, video một lúc kèm ghi chú, xếp theo tháng
+- Xem toàn màn hình, vuốt qua lại, tải xuống, xoá
+- Ảnh và video được giữ trên máy sau lần xem đầu, đồng thời lưu một bản trong repo dữ liệu
+- Tải lên chạy nền, đóng ứng dụng giữa chừng thì lần mở sau tự tải tiếp
+
 **Khác**
 - Tên hiển thị của hai người đổi được bất cứ lúc nào trong Cài đặt
 - Giao diện sáng, tối
@@ -121,6 +128,8 @@ images/2026/12/<id>.jpg   ảnh
 stickers/<id>.png         sticker riêng
 stickers.json             danh sách sticker riêng
 projects.json             dự án và nhiệm vụ
+stories/<dự án>.json      danh sách story của dự án
+stories/<dự án>/<id>.mp4  ảnh, video gốc và ảnh thu nhỏ
 members.json              tên hiển thị
 state/u1.json             mốc đã xem của từng người
 ```
@@ -129,4 +138,7 @@ state/u1.json             mốc đã xem của từng người
 
 - Ứng dụng không gửi thông báo khi đã đóng hẳn. Tin mới hiện khi mở lại.
 - GitHub giới hạn 5.000 lượt gọi API mỗi giờ cho một token, đủ cho hai người dùng liên tục.
-- Ảnh được nén còn khoảng 200 đến 400 KB mỗi ảnh.
+- Ảnh được nén còn khoảng 200 đến 400 KB mỗi ảnh. Ảnh story giữ cỡ lớn hơn, khoảng 0,5 đến 1 MB.
+- Video story tối đa 40 MB mỗi tệp. Nên quay ở chất lượng 1080p trở xuống.
+- Video quay bằng iPhone ở định dạng HEVC có thể không phát được trên một số máy Android. Trên iPhone vào **Cài đặt → Camera → Định dạng**, chọn **Tương thích nhất** để quay video MP4 dùng được trên mọi máy.
+- Repo GitHub nên giữ dưới 1 GB đến 5 GB. Story xoá trong ứng dụng vẫn còn trong lịch sử của repo dữ liệu.

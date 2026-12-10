@@ -117,7 +117,8 @@ const S = {
   projects: { projects: [] }, projSha: null,
   stickers: [], stickSha: null,
   reads: {}, readShas: {}, membersSha: null, msgFile: new Map(),
-  openProject: null, filter: 'all',
+  openProject: null, filter: 'all', projView: 'tasks',
+  stories: {}, storyShas: {}, storyQ: new Map(),
   replyTo: null, picker: null, pickerTab: 'builtin',
   online: true, lastSync: 0, syncing: false, ready: false,
   notifiedTs: 0,
@@ -341,6 +342,7 @@ function saveCache() {
       stickers: S.stickers, stickSha: S.stickSha,
       members: S.members, membersSha: S.membersSha,
       reads: S.reads, readShas: S.readShas,
+      stories: S.stories, storyShas: S.storyShas,
       pending,
     });
   }, 600);
@@ -357,6 +359,7 @@ async function restoreCache() {
   S.stickers = c.stickers || []; S.stickSha = c.stickSha;
   S.members = c.members || {}; S.membersSha = c.membersSha;
   S.reads = c.reads || {}; S.readShas = c.readShas || {};
+  S.stories = c.stories || {}; S.storyShas = c.storyShas || {};
   for (const p of c.pending || []) {
     const q = { ...p, status: 'sending' };
     if (q.upload && !q.upload.done) q.localUrl = `data:${q.upload.mime};base64,${q.upload.b64}`;
@@ -365,6 +368,7 @@ async function restoreCache() {
   const blobs = [];
   for (const [path, arr] of S.days) blobs.push([S.dayShas.get(path), arr]);
   blobs.push([S.projSha, S.projects], [S.stickSha, S.stickers], [S.membersSha, S.members]);
+  for (const pid of Object.keys(S.stories)) blobs.push([S.storyShas[pid], S.stories[pid]]);
   S.store.seed(c.store, blobs);
   S.lastSync = c.at;
   return true;
@@ -378,6 +382,8 @@ async function afterUnlock() {
   if (!S.store) S.store = new GitHubStore(S.cfg);
   S.notifiedTs = Date.now();
   renderShell();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  await loadStoryQ();
   if (await restoreCache()) {
     S.ready = true;
     renderAll();
@@ -387,6 +393,7 @@ async function afterUnlock() {
     if (!S.demo && (!S.cfg.branch || !S.store.head)) await S.store.init();
     await sync(true);
     if (S.pending.size) flushOutbox();
+    if (S.storyQ.size) flushStories();
     if (S.demo && !S.store.has('projects.json')) await seedDemo();
   } catch (e) {
     handleSyncError(e);
@@ -478,7 +485,24 @@ async function sync(force = false) {
       if (sha && sha !== S.readShas[u]) jobs.push(st.readJson(path, {}).then((d) => { S.reads[u] = d.lastRead || 0; S.readShas[u] = sha; }));
     }
     watch('members.json', 'membersSha', {}, (d) => { S.members = d; });
+    const storyIds = new Set(Object.values(S.stories).flat().map((x) => x.id));
+    const seenP = new Set();
+    for (const p of st.list('stories/')) {
+      const m = p.match(/^stories\/([^/]+)\.json$/);
+      if (!m) continue;
+      const pid = m[1], sha = st.files.get(p);
+      seenP.add(pid);
+      if (sha !== S.storyShas[pid]) jobs.push(st.readJson(p, []).then((d) => { S.stories[pid] = d; S.storyShas[pid] = sha; }));
+    }
+    for (const pid of Object.keys(S.stories)) if (!seenP.has(pid)) { delete S.stories[pid]; delete S.storyShas[pid]; }
     await Promise.all(jobs);
+    if (!force) {
+      for (const [pid, arr] of Object.entries(S.stories)) {
+        const nw = arr.filter((x) => !storyIds.has(x.id) && x.by !== S.me);
+        const pr = findProject(pid);
+        if (nw.length && pr) toast(`${nameOf(nw[0].by)} thêm ${nw.length} story vào ${pr.name}`);
+      }
+    }
 
     const fresh = allMessages().filter((m) => !beforeIds.has(m.id) && m.from !== S.me && m.ts > S.notifiedTs);
     if (fresh.length) {
@@ -994,16 +1018,18 @@ $('#file-sticker').addEventListener('change', async (e) => {
   } catch (err) { toast('Lỗi: ' + err.message); }
 });
 
-async function getImageUrl(path) {
+const mediaKey = (path) => `https://duanma.local/${S.cfg.owner}/${S.cfg.repo}/${path}`;
+async function getImageUrl(path, mime) {
   if (imgUrlCache.has(path)) return imgUrlCache.get(path);
   const p = (async () => {
-    const key = `https://duanma.local/${S.cfg.owner}/${S.cfg.repo}/${path}`;
+    const key = mediaKey(path);
     let blob = null, cache = null;
     try { cache = await caches.open('duanma-img'); const r = await cache.match(key); if (r) blob = await r.blob(); } catch {}
     if (!blob) {
       blob = await S.store.fetchBinary(path);
       if (cache) cache.put(key, new Response(blob)).catch(() => {});
     }
+    if (mime && blob.type !== mime) blob = new Blob([blob], { type: mime });
     return URL.createObjectURL(blob);
   })();
   imgUrlCache.set(path, p);
@@ -1085,7 +1111,7 @@ function renderProjects() {
         <div style="min-width:0;flex:1"><div class="name">${esc(p.name)}</div>${p.desc ? `<div class="desc">${esc(p.desc)}</div>` : ''}</div>
         ${s.total && s.done === s.total ? '<span class="chip ok">Hoàn thành</span>' : ''}</div>
       <div class="progress"><div style="width:${s.pct}%"></div></div>
-      <div class="proj-stats"><span>${s.done}/${s.total} nhiệm vụ</span><span>Dự kiến ${money(s.est)}${p.budget ? ` / ${money(p.budget)}` : ''}</span></div>
+      <div class="proj-stats"><span>${s.done}/${s.total} nhiệm vụ${storyCount(p.id) ? ` · ${storyCount(p.id)} story` : ''}</span><span>Dự kiến ${money(s.est)}${p.budget ? ` / ${money(p.budget)}` : ''}</span></div>
     </button>`;
   };
   const totalEst = active.reduce((s, p) => s + projStats(p).est, 0);
@@ -1097,7 +1123,7 @@ function renderProjects() {
   <button class="fab" id="new-proj">${I.plus}Dự án mới</button>`;
   view.onclick = (e) => {
     const o = e.target.closest('[data-open]');
-    if (o) { S.openProject = o.dataset.open; S.filter = 'all'; renderAll(); const sc = $('#view .scroll'); if (sc) sc.scrollTop = 0; }
+    if (o) { S.openProject = o.dataset.open; S.filter = 'all'; S.projView = 'tasks'; renderAll(); const sc = $('#view .scroll'); if (sc) sc.scrollTop = 0; }
   };
   $('#new-proj').onclick = () => projectForm();
 }
@@ -1186,7 +1212,10 @@ function renderProjectDetail(view, p) {
   if (S.filter === 'other') tasks = tasks.filter((t) => t.assignee === S.other || t.assignee === 'both');
   tasks = [...tasks].sort((a, b) => (a.done - b.done) || (a.createdAt - b.createdAt));
   const prevScroll = $('#view .scroll') ? $('#view .scroll').scrollTop : 0;
+  const seg = `<div class="seg" id="pv"><button data-pv="tasks" class="${S.projView === 'tasks' ? 'on' : ''}">Nhiệm vụ</button><button data-pv="story" class="${S.projView === 'story' ? 'on' : ''}">Story${storyCount(p.id) ? ' · ' + storyCount(p.id) : ''}</button></div>`;
+  if (S.projView === 'story') return renderStories(view, p, seg, prevScroll);
   view.innerHTML = `<div class="scroll"><div class="list">
+    ${seg}
     <div class="card">
       ${p.desc ? `<div class="muted" style="margin-bottom:8px">${esc(p.desc)}</div>` : ''}
       <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:22px">${s.pct}%</b><span class="muted">${s.done}/${s.total} nhiệm vụ</span></div>
@@ -1233,6 +1262,8 @@ function renderProjectDetail(view, p) {
     setTimeout(() => $('#qa-t') && $('#qa-t').focus(), 50);
   };
   view.onclick = (e) => {
+    const pv = e.target.closest('[data-pv]');
+    if (pv) { S.projView = pv.dataset.pv; renderAll(); return; }
     const f = e.target.closest('[data-f]');
     if (f) { S.filter = f.dataset.f; return renderAll(); }
     const tk = e.target.closest('[data-tick]');
@@ -1249,6 +1280,305 @@ function renderProjectDetail(view, p) {
     const ed = e.target.closest('[data-edit]');
     if (ed) taskForm(p.id, ed.dataset.edit);
   };
+}
+
+const STORY_MAX = 40 * 1024 * 1024;
+const storyCount = (pid) => (S.stories[pid] || []).length + [...S.storyQ.values()].filter((q) => q.pid === pid).length;
+const blobToB64 = (blob) => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(String(r.result).split(',')[1] || '');
+  r.onerror = () => rej(r.error);
+  r.readAsDataURL(blob);
+});
+const fmtDur = (d) => { d = Math.round(d || 0); return `${Math.floor(d / 60)}:${pad(d % 60)}`; };
+const fmtSize = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+const fullDate = (ts) => { const d = new Date(ts); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${hhmm(ts)}`; };
+const storyQKey = () => `stq:${S.cfg.owner}/${S.cfg.repo}`;
+
+async function cacheMedia(path, blob) {
+  imgUrlCache.set(path, URL.createObjectURL(blob));
+  try { const c = await caches.open('duanma-img'); await c.put(mediaKey(path), new Response(blob)); } catch {}
+}
+
+function saveStoryQ() {
+  idbSet(storyQKey(), [...S.storyQ.values()].map(({ localUrl, progress, status, err, ...q }) => q));
+}
+async function loadStoryQ() {
+  const arr = (await idbGet(storyQKey())) || [];
+  for (const q of arr) S.storyQ.set(q.id, { ...q, status: 'sending', progress: 0 });
+}
+
+function videoInfo(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    let done = false;
+    const finish = (thumb) => {
+      if (done) return;
+      done = true;
+      resolve({ thumb, w: v.videoWidth || 0, h: v.videoHeight || 0, dur: isFinite(v.duration) ? v.duration : 0 });
+      v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url);
+    };
+    v.onloadedmetadata = () => { v.currentTime = Math.min(0.6, (v.duration || 1) / 3); };
+    v.onseeked = async () => {
+      try {
+        const sc = Math.min(1, 480 / Math.max(v.videoWidth, v.videoHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc);
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        finish(await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.75)));
+      } catch { finish(null); }
+    };
+    v.onerror = () => finish(null);
+    setTimeout(() => finish(null), 10000);
+    v.src = url;
+  });
+}
+
+async function prepareStory(pid, file, caption) {
+  const id = uid();
+  const base = { id, pid, caption, by: S.me, ts: Date.now() };
+  if (file.type.startsWith('video/')) {
+    const info = await videoInfo(file);
+    const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
+    return { ...base, type: 'video', ext, mime: file.type || 'video/mp4', w: info.w, h: info.h, dur: info.dur, media: file, thumb: info.thumb };
+  }
+  const big = await compressImage(file, 2048, 0.86);
+  const small = await compressImage(file, 480, 0.75);
+  const media = await (await fetch(big.url)).blob();
+  const thumb = await (await fetch(small.url)).blob();
+  return { ...base, type: 'image', ext: big.ext, mime: big.mime, w: big.w, h: big.h, media, thumb };
+}
+
+let storyBusy = false;
+async function flushStories() {
+  if (storyBusy) return;
+  storyBusy = true;
+  try {
+    for (const q of [...S.storyQ.values()]) {
+      if (!S.storyQ.has(q.id) || q.status === 'error') continue;
+      q.status = 'sending';
+      const base = `stories/${q.pid}/${q.id}`;
+      const path = `${base}.${q.ext}`;
+      const thumb = q.thumb ? `${base}-t.jpg` : null;
+      const msg = `${nameOf(q.by)} thêm story`;
+      try {
+        if (thumb && !q.thumbDone) {
+          await S.store.putBinary(thumb, await blobToB64(q.thumb), msg, 'image/jpeg');
+          q.thumbDone = true; cacheMedia(thumb, q.thumb); saveStoryQ();
+        }
+        if (!q.mediaDone) {
+          await S.store.putLarge(path, await blobToB64(q.media), msg, (f) => { q.progress = f; storyProgress(q); }, q.mime);
+          q.mediaDone = true; cacheMedia(path, q.media); saveStoryQ();
+        }
+        if (!S.storyQ.has(q.id)) continue;
+        const item = { id: q.id, type: q.type, path, thumb, mime: q.mime, w: q.w, h: q.h, caption: q.caption, by: q.by, ts: q.ts };
+        if (q.type === 'video') item.dur = Math.round(q.dur || 0);
+        const file = `stories/${q.pid}.json`;
+        const arr = await S.store.update(file, (a) => (a.some((x) => x.id === q.id) ? undefined : (a.push(item), a)), [], msg);
+        if (arr) { S.stories[q.pid] = arr; S.storyShas[q.pid] = S.store.files.get(file); }
+        if (q.localUrl) URL.revokeObjectURL(q.localUrl);
+        S.storyQ.delete(q.id);
+        saveStoryQ();
+      } catch (e) {
+        q.status = 'error';
+        q.err = e.message;
+        toast('Chưa tải được story: ' + e.message, 4000);
+      }
+      renderAll();
+    }
+  } finally {
+    storyBusy = false;
+  }
+}
+
+function storyProgress(q) {
+  const el = document.querySelector(`[data-sq="${q.id}"] .sprog`);
+  if (el) el.firstElementChild.style.width = `${Math.round((q.progress || 0) * 100)}%`;
+}
+
+function storyList(pid) {
+  const local = [...S.storyQ.values()].filter((q) => q.pid === pid).map((q) => {
+    if (!q.localUrl) q.localUrl = URL.createObjectURL(q.thumb || q.media);
+    return { ...q, local: true };
+  });
+  return [...(S.stories[pid] || []), ...local.filter((q) => !(S.stories[pid] || []).some((x) => x.id === q.id))].sort((a, b) => b.ts - a.ts);
+}
+
+function renderStories(view, p, seg, prevScroll) {
+  const list = storyList(p.id);
+  const groups = [];
+  for (const it of list) {
+    const d = new Date(it.ts);
+    const label = `Tháng ${d.getMonth() + 1}, ${d.getFullYear()}`;
+    if (!groups.length || groups[groups.length - 1].label !== label) groups.push({ label, items: [] });
+    groups[groups.length - 1].items.push(it);
+  }
+  const tile = (it) => {
+    const img = it.local
+      ? `<img src="${it.localUrl}" alt="">`
+      : it.thumb || it.type === 'image' ? `<img class="loading" data-path="${esc(it.thumb || it.path)}" alt="">` : `<div class="snothumb">${I.play}</div>`;
+    const state = it.local
+      ? it.status === 'error' ? '<span class="sstate err">Lỗi, nhấn để thử lại</span>' : `<span class="sprog"><i style="width:${Math.round((it.progress || 0) * 100)}%"></i></span>`
+      : '';
+    return `<button class="stile" data-story="${it.id}" ${it.local ? `data-sq="${it.id}"` : ''}>${img}
+      ${it.type === 'video' ? `<span class="sdur">${I.play}${it.dur ? fmtDur(it.dur) : ''}</span>` : ''}${state}</button>`;
+  };
+  view.innerHTML = `<div class="scroll"><div class="list">
+    ${seg}
+    <button class="card story-add" id="st-add">${I.plus}<div><b>Thêm ảnh hoặc video</b><small>Lưu trên máy và trong kho GitHub</small></div></button>
+    ${groups.length ? groups.map((g) => `<div class="section-title">${g.label}</div><div class="sgrid">${g.items.map(tile).join('')}</div>`).join('')
+    : '<div class="empty"><div class="big">🎞️</div>Chưa có story nào.<br>Lưu lại những khoảnh khắc của dự án ở đây.</div>'}
+  </div></div>`;
+  $('#view .scroll').scrollTop = prevScroll;
+  hydrateImages(view);
+  $('#st-add').onclick = () => pickStory(p.id);
+  view.onclick = (e) => {
+    const pv = e.target.closest('[data-pv]');
+    if (pv) { S.projView = pv.dataset.pv; renderAll(); return; }
+    const t = e.target.closest('[data-story]');
+    if (!t) return;
+    const q = S.storyQ.get(t.dataset.story);
+    if (q && q.status === 'error') { q.status = 'sending'; renderAll(); flushStories(); return; }
+    openStory(p.id, t.dataset.story);
+  };
+}
+
+function pickStory(pid) {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'image/*,video/*';
+  inp.multiple = true;
+  inp.onchange = () => { const files = [...inp.files]; if (files.length) composeStory(pid, files); };
+  inp.click();
+}
+
+function composeStory(pid, files) {
+  const tooBig = files.filter((f) => f.type.startsWith('video/') && f.size > STORY_MAX);
+  files = files.filter((f) => (f.type.startsWith('image/') || f.type.startsWith('video/')) && !tooBig.includes(f));
+  if (tooBig.length) toast(`Video tối đa ${fmtSize(STORY_MAX)}, đã bỏ qua ${tooBig.length} tệp quá lớn`, 4500);
+  if (!files.length) return;
+  const urls = files.map((f) => URL.createObjectURL(f));
+  const total = files.reduce((s, f) => s + (f.type.startsWith('video/') ? f.size : 0), 0);
+  openSheet(`<h3>Thêm story</h3>
+    <div class="spreview">${files.map((f, i) => (f.type.startsWith('video/') ? `<video src="${urls[i]}" muted playsinline preload="metadata"></video>` : `<img src="${urls[i]}" alt="">`)).join('')}</div>
+    <label class="field"><span>Ghi chú</span><textarea class="input" id="sc" rows="2" placeholder="Viết vài dòng cho kỷ niệm này"></textarea></label>
+    ${total ? `<p class="muted" style="font-size:13px">Video ${fmtSize(total)} sẽ được tải lên trong nền.</p>` : ''}
+    <div class="actions"><button class="btn ghost" id="cancel">Huỷ</button><button class="btn" id="ok">Đăng ${files.length > 1 ? files.length + ' mục' : ''}</button></div>`, (sh, close) => {
+    const done = () => { urls.forEach((u) => URL.revokeObjectURL(u)); close(); };
+    $('#cancel', sh).onclick = done;
+    $('#ok', sh).onclick = async () => {
+      const btn = $('#ok', sh);
+      btn.disabled = true; btn.textContent = 'Đang xử lý…';
+      const caption = $('#sc', sh).value.trim();
+      try {
+        for (const f of files) {
+          const q = await prepareStory(pid, f, caption);
+          q.status = 'sending'; q.progress = 0;
+          S.storyQ.set(q.id, q);
+        }
+      } catch (e) { toast('Lỗi: ' + e.message); }
+      saveStoryQ();
+      done();
+      S.projView = 'story';
+      renderAll();
+      flushStories();
+    };
+  });
+}
+
+function openStory(pid, id) {
+  const list = storyList(pid);
+  let i = Math.max(0, list.findIndex((x) => x.id === id));
+  const ov = $('#overlay');
+  ov.innerHTML = `<div class="viewer sview">
+    <div class="smedia"></div>
+    <div class="stop"><div class="swho"></div>
+      <a class="icon-btn sdl" title="Tải xuống" ${isNative ? 'hidden' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
+      <button class="icon-btn sdel" title="Xoá"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+      <button class="icon-btn sclose">${I.x}</button></div>
+    <button class="snav prev">${I.back}</button><button class="snav next">${I.back}</button>
+    <div class="scap"></div>
+  </div>`;
+  const box = $('.sview', ov);
+  const show = async () => {
+    const it = list[i];
+    const media = $('.smedia', box);
+    $('.swho', box).innerHTML = `<b>${esc(nameOf(it.by))}</b><small>${fullDate(it.ts)} · ${i + 1}/${list.length}</small>`;
+    $('.scap', box).textContent = it.caption || '';
+    $('.scap', box).hidden = !it.caption;
+    $('.prev', box).hidden = i === 0;
+    $('.next', box).hidden = i === list.length - 1;
+    const dl = $('.sdl', box);
+    dl.removeAttribute('href');
+    media.innerHTML = '<div class="sload">Đang tải…</div>';
+    const want = it.id;
+    try {
+      let url;
+      if (it.local) { const q = S.storyQ.get(it.id); url = q ? URL.createObjectURL(q.media) : it.localUrl; }
+      else url = await getImageUrl(it.path, it.mime);
+      if (list[i].id !== want) return;
+      media.innerHTML = it.type === 'video'
+        ? `<video src="${url}" controls playsinline autoplay></video>`
+        : `<img src="${url}" alt="">`;
+      dl.href = url;
+      dl.download = `duanma-${it.id}.${it.ext || it.path.split('.').pop()}`;
+    } catch (e) {
+      if (list[i].id === want) media.innerHTML = `<div class="sload">Không tải được: ${esc(e.message)}</div>`;
+    }
+  };
+  const go = (d) => { const n = i + d; if (n < 0 || n >= list.length) return; i = n; show(); };
+  $('.prev', box).onclick = () => go(-1);
+  $('.next', box).onclick = () => go(1);
+  $('.sclose', box).onclick = () => closeOverlay();
+  $('.sdel', box).onclick = async () => {
+    const it = list[i];
+    if (!confirm('Xoá story này? Ảnh hoặc video sẽ bị xoá khỏi kho dữ liệu.')) return;
+    closeOverlay();
+    await deleteStory(pid, it);
+  };
+  let sx = null, sy = 0;
+  box.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  box.addEventListener('touchend', (e) => {
+    if (sx == null) return;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    sx = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+    else if (dy > 120 && Math.abs(dy) > Math.abs(dx) * 1.5) closeOverlay();
+  });
+  box.tabIndex = -1;
+  box.onkeydown = (e) => { if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); };
+  box.focus();
+  show();
+}
+
+async function deleteStory(pid, it) {
+  if (it.local) {
+    S.storyQ.delete(it.id);
+    saveStoryQ();
+  }
+  const file = `stories/${pid}.json`;
+  S.stories[pid] = (S.stories[pid] || []).filter((x) => x.id !== it.id);
+  renderAll();
+  try {
+    if (S.store.has(file)) {
+      const arr = await S.store.update(file, (a) => (a.some((x) => x.id === it.id) ? a.filter((x) => x.id !== it.id) : undefined), [], `${nameOf(S.me)} xoá story`);
+      if (arr) { S.stories[pid] = arr; S.storyShas[pid] = S.store.files.get(file); }
+    }
+    const base = `stories/${pid}/${it.id}`;
+    const paths = [it.path || `${base}.${it.ext}`, it.thumb || (it.local && it.thumbDone ? `${base}-t.jpg` : null)].filter(Boolean);
+    for (const path of paths) {
+      await S.store.deleteFile(path, `${nameOf(S.me)} xoá story`).catch(() => {});
+      imgUrlCache.delete(path);
+      caches.open('duanma-img').then((c) => c.delete(mediaKey(path))).catch(() => {});
+    }
+    toast('Đã xoá story');
+  } catch (e) {
+    toast('Chưa xoá được: ' + e.message);
+    S.storyShas[pid] = null; S.store.dirty = true; scheduleSync(1500);
+  }
+  renderAll();
 }
 
 function taskForm(pid, tid) {
@@ -1343,7 +1673,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng</div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.3</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.4</p>
   </div></div>`;
   $('#theme').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; LS.set('theme', b.dataset.t); applyTheme(b.dataset.t); renderSettings(); };
   view.onclick = async (e) => {
@@ -1394,6 +1724,7 @@ function changePassword() {
 function handleBack() {
   if (overlayOpen()) { closeOverlay(); return true; }
   if (S.picker) { S.picker = null; renderPicker(); return true; }
+  if (S.tab === 'projects' && S.openProject && S.projView === 'story') { S.projView = 'tasks'; renderAll(); return true; }
   if (S.tab === 'projects' && S.openProject) { S.openProject = null; renderAll(); return true; }
   if (S.tab !== 'chat' && S.ready) { switchTab('chat'); return true; }
   return false;
