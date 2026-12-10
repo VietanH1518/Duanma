@@ -1491,6 +1491,12 @@ const overlayOpen = () => !!$('#overlay').children.length;
 
 const findProject = (id) => S.projects.projects.find((p) => p.id === id);
 
+const projDays = (p) => Math.max(0, Math.min(60, parseInt(p.days, 10) || 0));
+const taskDay = (p, t) => { const n = projDays(p); const d = parseInt(t.day, 10) || 0; return d >= 1 && d <= n ? d : 0; };
+const dayDate = (p, d) => { if (!p.start || !d) return ''; const [y, m, dd] = p.start.split('-').map(Number); const x = new Date(y, m - 1, dd + d - 1); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
+const dayName = (p, d) => (d ? `Ngày ${d}` : 'Chuẩn bị');
+const daySelect = (p, cur, id) => `<select class="input day-sel" id="${id}">${Array.from({ length: projDays(p) + 1 }, (_, d) => `<option value="${d}" ${d === cur ? 'selected' : ''}>${dayName(p, d)}${dayDate(p, d) ? ' · ' + fmtDate(dayDate(p, d)).slice(0, 5) : ''}</option>`).join('')}</select>`;
+
 function projStats(p) {
   const t = p.tasks || [];
   const done = t.filter((x) => x.done).length;
@@ -1534,7 +1540,7 @@ function renderProjects() {
         <div style="min-width:0;flex:1"><div class="name">${esc(p.name)}</div>${p.desc ? `<div class="desc">${esc(p.desc)}</div>` : ''}</div>
         ${s.total && s.done === s.total ? '<span class="chip ok">Hoàn thành</span>' : ''}</div>
       <div class="progress"><div style="width:${s.pct}%"></div></div>
-      <div class="proj-stats"><span>${s.done}/${s.total} nhiệm vụ${storyCount(p.id) ? ` · ${storyCount(p.id)} story` : ''}</span><span>Dự kiến ${money(s.est)}${p.budget ? ` / ${money(p.budget)}` : ''}</span></div>
+      <div class="proj-stats"><span>${s.done}/${s.total} nhiệm vụ${projDays(p) ? ` · ${projDays(p)} ngày` : ''}${storyCount(p.id) ? ` · ${storyCount(p.id)} story` : ''}</span><span>Dự kiến ${money(s.est)}${p.budget ? ` / ${money(p.budget)}` : ''}</span></div>
     </button>`;
   };
   const totalEst = active.reduce((s, p) => s + projStats(p).est, 0);
@@ -1556,13 +1562,17 @@ const EMOJI_PROJ = ['📁', '🏠', '🏪', '✈️', '🏕️', '💼', '📈',
 
 function projectForm(p) {
   const isNew = !p;
-  p = p || { emoji: '📁', name: '', desc: '', budget: 0 };
+  p = p || { emoji: '📁', name: '', desc: '', budget: 0, days: 0, start: '' };
   openSheet(`
     <h3>${isNew ? 'Dự án mới' : 'Sửa dự án'}</h3>
     <div class="field"><span>Biểu tượng</span><div class="color-pick" id="emo">${EMOJI_PROJ.map((e) => `<button data-e="${e}" class="${e === p.emoji ? 'on' : ''}">${e}</button>`).join('')}</div></div>
     <label class="field"><span>Tên dự án</span><input class="input" id="pn" value="${esc(p.name)}" placeholder="Sửa văn phòng"></label>
     <label class="field"><span>Mô tả</span><input class="input" id="pd" value="${esc(p.desc || '')}"></label>
     <label class="field"><span>Ngân sách</span><input class="input" id="pb" inputmode="decimal" value="${moneyInput(p.budget)}" placeholder="5tr"></label>
+    <div class="row">
+      <label class="field"><span>Số ngày dự kiến</span><input class="input" id="pdays" type="number" min="0" max="60" inputmode="numeric" value="${projDays(p) || ''}" placeholder="3"></label>
+      <label class="field"><span>Ngày bắt đầu</span><input class="input" id="pstart" type="date" value="${esc(p.start || '')}"></label>
+    </div>
     <div class="actions"><button class="btn ghost" id="cancel">Huỷ</button><button class="btn" id="save">${isNew ? 'Tạo dự án' : 'Lưu'}</button></div>
   `, (sheet, close) => {
     let emoji = p.emoji || '📁';
@@ -1572,7 +1582,7 @@ function projectForm(p) {
     $('#save', sheet).onclick = () => {
       const name = $('#pn', sheet).value.trim();
       if (!name) return toast('Nhập tên dự án');
-      const vals = { name, emoji, desc: $('#pd', sheet).value.trim(), budget: parseMoney($('#pb', sheet).value) };
+      const vals = { name, emoji, desc: $('#pd', sheet).value.trim(), budget: parseMoney($('#pb', sheet).value), days: Math.max(0, Math.min(60, parseInt($('#pdays', sheet).value, 10) || 0)), start: $('#pstart', sheet).value || '' };
       close();
       if (isNew) {
         const np = { id: uid(), ...vals, tasks: [], createdBy: S.me, createdAt: Date.now() };
@@ -1635,26 +1645,9 @@ function renderProjectDetail(view, p) {
   if (S.filter === 'me') tasks = tasks.filter((t) => t.assignee === S.me || t.assignee === 'both');
   if (S.filter === 'other') tasks = tasks.filter((t) => t.assignee === S.other || t.assignee === 'both');
   tasks = [...tasks].sort((a, b) => (a.done - b.done) || (a.createdAt - b.createdAt));
-  const prevScroll = $('#view .scroll') ? $('#view .scroll').scrollTop : 0;
-  const seg = `<div class="seg" id="pv"><button data-pv="tasks" class="${S.projView === 'tasks' ? 'on' : ''}">Nhiệm vụ</button><button data-pv="story" class="${S.projView === 'story' ? 'on' : ''}">Story${storyCount(p.id) ? ' · ' + storyCount(p.id) : ''}</button></div>`;
-  if (S.projView === 'story') return renderStories(view, p, seg, prevScroll);
-  view.innerHTML = `<div class="scroll"><div class="list">
-    ${seg}
-    <div class="card">
-      ${p.desc ? `<div class="muted" style="margin-bottom:8px">${esc(p.desc)}</div>` : ''}
-      <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:22px">${s.pct}%</b><span class="muted">${s.done}/${s.total} nhiệm vụ</span></div>
-      <div class="progress"><div style="width:${s.pct}%"></div></div>
-      <div class="summary">
-        <div class="stat ${over ? 'over' : ''}"><small>Chi phí dự kiến</small><b>${money(s.est)}</b></div>
-        <div class="stat"><small>Đã chi</small><b>${money(s.actual)}</b></div>
-        <div class="stat"><small>Ngân sách</small><b>${p.budget ? money(p.budget) : '—'}</b></div>
-        <div class="stat ${p.budget && p.budget - s.actual < 0 ? 'over' : ''}"><small>${p.budget ? 'Ngân sách còn lại' : 'Còn phải chi'}</small><b>${p.budget ? money(p.budget - s.actual) : money(Math.max(0, s.est - s.spentEst))}</b></div>
-      </div>
-      ${over ? `<div class="chip danger" style="margin-top:10px">Dự kiến vượt ngân sách ${money(s.est - p.budget)}</div>` : ''}
-    </div>
-    <form class="quick-add" id="qa"><input class="input" id="qa-t" placeholder="Thêm nhiệm vụ" autocomplete="off"><button class="btn" style="width:46px;padding:0">${I.plus}</button></form>
-    <div class="filters">${Object.entries(F).map(([k, n]) => `<button data-f="${k}" class="${S.filter === k ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>
-    ${tasks.length ? `<div class="tasks">${tasks.map((t) => {
+  const nDays = projDays(p);
+  if (S.addDay == null || S.addDayPid !== p.id || S.addDay > nDays) { S.addDay = 0; S.addDayPid = p.id; }
+  const taskRow = (t) => {
       const late = !t.done && t.due && t.due < today;
       return `<div class="task ${t.done ? 'done' : ''}" data-tid="${t.id}">
         <button class="tick" data-tick="${t.id}" aria-label="Hoàn thành">${I.check}</button>
@@ -1669,9 +1662,31 @@ function renderProjectDetail(view, p) {
             ${t.done && t.doneBy ? `<span class="chip ok">✓ ${esc(nameOf(t.doneBy))}</span>` : ''}
           </div>
         </button></div>`;
-    }).join('')}</div>` : `<div class="empty"><div class="big">📝</div>${(p.tasks || []).length ? 'Không có nhiệm vụ nào ở mục này' : 'Chưa có nhiệm vụ nào'}</div>`}
+    };
+  const groups = Array.from({ length: nDays + 1 }, (_, d) => [d, tasks.filter((t) => taskDay(p, t) === d)]).filter(([d, list]) => list.length || S.filter === 'all');
+  const prevScroll = $('#view .scroll') ? $('#view .scroll').scrollTop : 0;
+  const seg = `<div class="seg" id="pv"><button data-pv="tasks" class="${S.projView === 'tasks' ? 'on' : ''}">Nhiệm vụ</button><button data-pv="story" class="${S.projView === 'story' ? 'on' : ''}">Story${storyCount(p.id) ? ' · ' + storyCount(p.id) : ''}</button></div>`;
+  if (S.projView === 'story') return renderStories(view, p, seg, prevScroll);
+  view.innerHTML = `<div class="scroll"><div class="list">
+    ${seg}
+    <div class="card">
+      ${p.desc ? `<div class="muted" style="margin-bottom:8px">${esc(p.desc)}</div>` : ''}
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:22px">${s.pct}%</b><span class="muted">${s.done}/${s.total} nhiệm vụ${nDays ? ` · ${nDays} ngày${p.start ? ` từ ${fmtDate(p.start)}` : ''}` : ''}</span></div>
+      <div class="progress"><div style="width:${s.pct}%"></div></div>
+      <div class="summary">
+        <div class="stat ${over ? 'over' : ''}"><small>Chi phí dự kiến</small><b>${money(s.est)}</b></div>
+        <div class="stat"><small>Đã chi</small><b>${money(s.actual)}</b></div>
+        <div class="stat"><small>Ngân sách</small><b>${p.budget ? money(p.budget) : '—'}</b></div>
+        <div class="stat ${p.budget && p.budget - s.actual < 0 ? 'over' : ''}"><small>${p.budget ? 'Ngân sách còn lại' : 'Còn phải chi'}</small><b>${p.budget ? money(p.budget - s.actual) : money(Math.max(0, s.est - s.spentEst))}</b></div>
+      </div>
+      ${over ? `<div class="chip danger" style="margin-top:10px">Dự kiến vượt ngân sách ${money(s.est - p.budget)}</div>` : ''}
+    </div>
+    <form class="quick-add" id="qa">${nDays ? daySelect(p, S.addDay, 'qa-d') : ''}<input class="input" id="qa-t" placeholder="Thêm nhiệm vụ" autocomplete="off"><button class="btn" style="width:46px;padding:0">${I.plus}</button></form>
+    <div class="filters">${Object.entries(F).map(([k, n]) => `<button data-f="${k}" class="${S.filter === k ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>
+    ${nDays ? groups.map(([d, list]) => `<div class="day-head"><b>${dayName(p, d)}</b>${dayDate(p, d) ? `<span>${fmtDate(dayDate(p, d))}</span>` : ''}<span class="day-count">${list.filter((t) => t.done).length}/${list.length}</span><button class="day-add" data-addday="${d}" aria-label="Thêm">${I.plus}</button></div>${list.length ? `<div class="tasks">${list.map(taskRow).join('')}</div>` : '<div class="day-empty">Chưa có nhiệm vụ</div>'}`).join('') : tasks.length ? `<div class="tasks">${tasks.map(taskRow).join('')}</div>` : `<div class="empty"><div class="big">📝</div>${(p.tasks || []).length ? 'Không có nhiệm vụ nào ở mục này' : 'Chưa có nhiệm vụ nào'}</div>`}
   </div></div>`;
   $('#view .scroll').scrollTop = prevScroll;
+  if ($('#qa-d')) $('#qa-d').onchange = (e) => { S.addDay = parseInt(e.target.value, 10) || 0; };
   $('#qa').onsubmit = (e) => {
     e.preventDefault();
     const inp = $('#qa-t');
@@ -1681,6 +1696,7 @@ function renderProjectDetail(view, p) {
     const m = title.match(/\s(\d+(?:[.,]\d+)*\s?(?:k|tr|triệu|m|đ|₫|nghìn|ngàn)?)$/i);
     if (m && /[a-zđ₫]/i.test(m[1])) { est = parseMoney(m[1]); title = title.slice(0, m.index).trim(); }
     const t = { id: uid(), title, done: false, assignee: '', est, createdBy: S.me, createdAt: Date.now() };
+    if (nDays && S.addDay) t.day = S.addDay;
     inp.value = '';
     mutateProjects((d) => { const pr = d.projects.find((x) => x.id === p.id); if (pr && !pr.tasks.some((k) => k.id === t.id)) pr.tasks.push(t); }, `${nameOf(S.me)} thêm nhiệm vụ: ${title}`);
     setTimeout(() => $('#qa-t') && $('#qa-t').focus(), 50);
@@ -1688,6 +1704,8 @@ function renderProjectDetail(view, p) {
   view.onclick = (e) => {
     const pv = e.target.closest('[data-pv]');
     if (pv) { S.projView = pv.dataset.pv; renderAll(); return; }
+    const ad = e.target.closest('[data-addday]');
+    if (ad) { S.addDay = parseInt(ad.dataset.addday, 10) || 0; if ($('#qa-d')) $('#qa-d').value = String(S.addDay); $('#view .scroll').scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => $('#qa-t') && $('#qa-t').focus(), 200); return; }
     const f = e.target.closest('[data-f]');
     if (f) { S.filter = f.dataset.f; return renderAll(); }
     const tk = e.target.closest('[data-tick]');
@@ -2379,6 +2397,7 @@ function taskForm(pid, tid) {
       <label class="field"><span>Chi phí dự kiến</span><input class="input" id="te" inputmode="decimal" value="${moneyInput(t.est)}" placeholder="500k"></label>
       <label class="field"><span>Đã chi</span><input class="input" id="tc" inputmode="decimal" value="${moneyInput(t.actual)}" placeholder="450k"></label>
     </div>
+    ${projDays(p) ? `<label class="field"><span>Thuộc phần</span>${daySelect(p, taskDay(p, t), 'tday')}</label>` : ''}
     <label class="field"><span>Hạn chót</span><input class="input" id="td" type="date" value="${esc(t.due || '')}"></label>
     <label class="field"><span>Ghi chú</span><textarea class="input" id="tn" rows="3">${esc(t.note || '')}</textarea></label>
     <label class="check"><input type="checkbox" id="tdone" ${t.done ? 'checked' : ''}> Đã hoàn thành${t.done && t.doneBy ? ` · ${esc(nameOf(t.doneBy))}` : ''}</label>
@@ -2398,6 +2417,7 @@ function taskForm(pid, tid) {
       if (!title) return toast('Nhập tên nhiệm vụ');
       const done = $('#tdone', sheet).checked;
       const vals = { title, assignee, est: parseMoney($('#te', sheet).value), actual: parseMoney($('#tc', sheet).value), due: $('#td', sheet).value || null, note: $('#tn', sheet).value.trim() };
+      if ($('#tday', sheet)) vals.day = parseInt($('#tday', sheet).value, 10) || 0;
       close();
       mutateProjects((d) => {
         const x = d.projects.find((q) => q.id === pid)?.tasks.find((q) => q.id === tid);
@@ -2460,7 +2480,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng</div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.8</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.9</p>
   </div></div>`;
   const bgm = $('#bgmode');
   if (bgm) bgm.onclick = async (e) => {

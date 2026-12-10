@@ -194,6 +194,14 @@ body.kb .tabbar { display: none; }
 .filters button.on { background: var(--accent); color: #fff; }
 .quick-add { display: flex; gap: 8px; }
 .quick-add .input { flex: 1; }
+.quick-add .day-sel { flex: 0 0 auto; width: auto; max-width: 42%; padding-right: 8px; }
+select.input { appearance: auto; }
+.day-head { display: flex; align-items: center; gap: 8px; margin: 8px 4px -2px; font-size: 15px; }
+.day-head span { color: var(--muted); font-size: 13px; }
+.day-head .day-count { margin-left: auto; font-weight: 600; }
+.day-add { width: 30px; height: 30px; border-radius: 99px; background: var(--surface); box-shadow: var(--shadow); display: grid; place-items: center; color: var(--accent); }
+.day-add svg { width: 16px; height: 16px; }
+.day-empty { color: var(--muted); font-size: 13px; padding: 12px 16px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
 .tasks { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
 .task { display: flex; gap: 12px; padding: 12px 14px; align-items: flex-start; border-bottom: 1px solid var(--border); }
 .task:last-child { border-bottom: 0; }
