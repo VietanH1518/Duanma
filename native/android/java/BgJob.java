@@ -34,6 +34,10 @@ public class BgJob extends JobService {
     public boolean onStartJob(final JobParameters params) {
         new Thread(() -> {
             try {
+                try {
+                    ReminderReceiver.fire(BgJob.this);
+                } catch (Exception ignored) {
+                }
                 BgPoller.poll(BgJob.this);
             } finally {
                 jobFinished(params, false);

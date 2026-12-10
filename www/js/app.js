@@ -47,6 +47,7 @@ const I = {
   chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  grip: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.4l17.5-7.5a1 1 0 0 0 0-1.8L3.4 3.6a1 1 0 0 0-1.4 1.2L4.5 12 2 19.2a1 1 0 0 0 1.4 1.2z"/></svg>',
   image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>',
   smile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg>',
@@ -410,6 +411,7 @@ async function afterUnlock() {
   const me = LS.get('me');
   if (!UIDS.includes(me)) return renderWho();
   S.me = me;
+  if (LS.get('pinHash') && !S.demo) setTimeout(showLock, 0);
   S.other = UIDS.find((u) => u !== me);
   if (!S.store) S.store = new GitHubStore(S.cfg);
   S.notifiedTs = Date.now();
@@ -438,6 +440,77 @@ async function afterUnlock() {
   renderAll();
   scrollChatBottom();
   scheduleSync();
+  setTimeout(dailyBrief, 1500);
+}
+
+const remOn = () => LS.get('remind', 1) !== 0;
+const remTime = () => LS.get('remindAt', '08:00');
+
+function tasksByDate() {
+  const out = new Map();
+  for (const p of (S.projects && S.projects.projects) || []) {
+    if (p.archived) continue;
+    for (const t of p.tasks || []) {
+      if (t.done) continue;
+      const dates = new Set();
+      if (t.due) dates.add(t.due);
+      const d = taskDay(p, t);
+      if (d && p.start) dates.add(dayDate(p, d));
+      for (const ds of dates) { if (!out.has(ds)) out.set(ds, []); out.get(ds).push({ p, t }); }
+    }
+  }
+  return out;
+}
+
+function todayTasks() {
+  const m = tasksByDate();
+  const today = todayStr();
+  const late = [];
+  for (const [ds, l] of m) if (ds < today) late.push(...l.filter((x) => x.t.due === ds));
+  return { list: m.get(today) || [], late };
+}
+
+let remSig = '';
+function syncReminders() {
+  if (!BG || S.demo || !S.ready) return;
+  const items = [];
+  if (remOn()) {
+    const [hh, mm] = remTime().split(':').map(Number);
+    const now = Date.now();
+    const lim = now + 60 * 86400000;
+    for (const [ds, list] of tasksByDate()) {
+      const [y, mo, d] = ds.split('-').map(Number);
+      const at = new Date(y, mo - 1, d, hh || 0, mm || 0).getTime();
+      if (at <= now || at > lim) continue;
+      items.push({ id: ds, at, title: `Hôm nay có ${list.length} việc`, body: list.slice(0, 8).map((x) => `${x.p.name}: ${x.t.title}`).join('\n') });
+    }
+  }
+  items.sort((a, b) => a.at - b.at);
+  const sig = JSON.stringify(items);
+  if (sig === remSig) return;
+  remSig = sig;
+  BG.setReminders({ items: sig }).catch(() => { remSig = ''; });
+}
+
+function dailyBrief() {
+  if (!remOn() || !S.ready || S.locked) return;
+  const key = todayStr();
+  if (LS.get('briefDay') === key) return;
+  const { list, late } = todayTasks();
+  if (!list.length && !late.length) return;
+  LS.set('briefDay', key);
+  const parts = [];
+  if (list.length) parts.push(`Hôm nay có ${list.length} việc: ${list.slice(0, 3).map((x) => x.t.title).join(', ')}${list.length > 3 ? '…' : ''}`);
+  if (late.length) parts.push(`${late.length} việc đã quá hạn`);
+  toast(parts.join(' · '), 7000);
+}
+
+function todayCardHtml() {
+  const { list, late } = todayTasks();
+  if (!list.length && !late.length) return '';
+  const row = (x, cls) => `<button class="today-row ${cls}" data-open="${x.p.id}"><span>${esc(x.t.title)}</span><small>${esc(x.p.emoji || '📁')} ${esc(x.p.name)}</small></button>`;
+  return `<div class="card today-card"><div class="today-h"><b>📅 Hôm nay</b><span class="muted">${list.length} việc${late.length ? ` · <span class="late">${late.length} quá hạn</span>` : ''}</span></div>
+    ${late.slice(0, 3).map((x) => row(x, 'late')).join('')}${list.slice(0, 6).map((x) => row(x, '')).join('')}</div>`;
 }
 
 function maxSeenTs() {
@@ -505,7 +578,11 @@ function scheduleSync(ms) {
     scheduleSync();
   }, delay);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S.ready) { scheduleSync(50); markRead(); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { LS.set('hiddenAt', Date.now()); return; }
+  lockCheck();
+  if (S.ready) { scheduleSync(50); markRead(); setTimeout(dailyBrief, 800); }
+});
 window.addEventListener('online', () => S.ready && scheduleSync(50));
 window.addEventListener('storage', (e) => { if (S.demo && e.key === 'duanma_demo_db') scheduleSync(30); });
 
@@ -586,7 +663,7 @@ async function sync(force = false) {
 }
 
 function notifyIncoming(m) {
-  const body = m.type === 'text' ? m.text : m.type === 'image' ? '📷 Đã gửi một ảnh' : m.type === 'audio' ? '🎤 Đã gửi một tin nhắn thoại' : m.type === 'gif' ? 'Đã gửi một GIF' : 'Đã gửi một sticker';
+  const body = m.type === 'text' ? m.text : m.type === 'poll' ? '📊 ' + ((m.poll && m.poll.q) || '') : m.type === 'image' ? '📷 Đã gửi một ảnh' : m.type === 'audio' ? '🎤 Đã gửi một tin nhắn thoại' : m.type === 'gif' ? 'Đã gửi một GIF' : 'Đã gửi một sticker';
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
     try { new Notification(nameOf(m.from), { body, icon: 'icons/icon-192.png', tag: 'duanma' }); } catch {}
   } else if (!document.hidden && S.tab !== 'chat') {
@@ -598,16 +675,29 @@ function notifyIncoming(m) {
 function allMessages() {
   const map = new Map();
   const reacts = [];
+  const votes = [];
   S.msgFile.clear();
   for (const [path, arr] of S.days) {
     for (const m of arr) {
       if (m.kind === 'react') reacts.push(m);
+      else if (m.kind === 'vote') votes.push(m);
       else { map.set(m.id, m); S.msgFile.set(m.id, path); }
     }
   }
   for (const m of S.pending.values()) {
     if (m.kind === 'react') reacts.push(m);
+    else if (m.kind === 'vote') votes.push(m);
     else if (!map.has(m.id)) map.set(m.id, m);
+  }
+  if (votes.length) {
+    const seenV = new Set();
+    votes.sort((a, b) => a.ts - b.ts).forEach((v) => {
+      if (seenV.has(v.id)) return;
+      seenV.add(v.id);
+      const m = map.get(v.target);
+      if (!m) return;
+      map.set(v.target, { ...m, votes: { ...(m.votes || {}), [v.from]: v.choice || [] } });
+    });
   }
   if (reacts.length) {
     const seen = new Set();
@@ -692,6 +782,7 @@ function switchTab(tab) {
 function renderAll() {
   if (!$('#view')) return;
   saveCache();
+  syncReminders();
   $$('#tabbar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === S.tab));
   renderTopbar();
   if (S.tab === 'chat') renderChat();
@@ -817,8 +908,16 @@ function renderMsg(m, mine, cont, seen, last) {
     if (s.startsWith('b:')) inner = `<img class="msg-sticker" src="${builtinUrl(s.slice(2))}" alt="sticker">`;
     else if (s.startsWith('e:')) inner = `<div class="bubble big-emoji" style="font-size:84px">${esc(s.slice(2))}</div>`;
     else if (s.startsWith('c:')) inner = `<img class="msg-sticker" data-path="${esc(s.slice(2))}" alt="sticker">`;
+  } else if (m.type === 'poll') {
+    const pl = m.poll || { q: '', opts: [] };
+    const votes = m.votes || {};
+    const voters = UIDS.filter((u) => (votes[u] || []).length).length;
+    inner = `<div class="bubble poll"><div class="poll-q">📊 ${esc(pl.q)}</div>${(pl.opts || []).map((o) => {
+      const who = UIDS.filter((u) => (votes[u] || []).includes(o.id));
+      return `<button class="poll-opt ${who.includes(S.me) ? 'on' : ''}" data-vote="${m.id}" data-opt="${o.id}"><span class="poll-bar" style="width:${who.length * 50}%"></span><span class="poll-t">${esc(o.t)}</span><span class="poll-who">${who.map((u) => `<i class="pv ${avatarCls(u)}">${esc(initials(nameOf(u)))}</i>`).join('')}</span></button>`;
+    }).join('')}<div class="poll-foot">${pl.multi ? 'Chọn nhiều' : 'Chọn một'} · ${voters}/2 người đã chọn</div></div>`;
   } else {
-    inner = `<div class="bubble ${onlyEmoji(m.text) ? 'big-emoji' : ''}">${linkify(m.text)}</div>`;
+    inner = `<div class="bubble ${onlyEmoji(m.text) ? 'big-emoji' : ''}">${linkify(m.text)}${m.edited ? '<span class="edited">đã sửa</span>' : ''}</div>`;
   }
   let quote = '';
   if (m.replyTo && !m.deleted) {
@@ -837,7 +936,7 @@ function renderMsg(m, mine, cont, seen, last) {
   return `<div class="${cls}" data-mid="${m.id}">${quote}${inner}${reacts}${meta}</div>`;
 }
 
-const msgPreview = (m) => (m.deleted ? 'Đã thu hồi' : m.type === 'image' ? '📷 Ảnh' : m.type === 'sticker' ? 'Sticker' : m.type === 'audio' ? '🎤 Tin nhắn thoại' : m.type === 'gif' ? 'GIF' : (m.text || '').slice(0, 80));
+const msgPreview = (m) => (m.deleted ? 'Đã thu hồi' : m.type === 'poll' ? '📊 ' + ((m.poll && m.poll.q) || '') : m.type === 'image' ? '📷 Ảnh' : m.type === 'sticker' ? 'Sticker' : m.type === 'audio' ? '🎤 Tin nhắn thoại' : m.type === 'gif' ? 'GIF' : (m.text || '').slice(0, 80));
 
 async function loadOlder() {
   const unloaded = S.allDays.filter((k) => !S.loadedDays.has(k));
@@ -880,6 +979,8 @@ function bindComposer() {
 
   const list = $('#msgs');
   list.addEventListener('click', (e) => {
+    const vt = e.target.closest('[data-vote]');
+    if (vt) return vote(vt.dataset.vote, vt.dataset.opt);
     const pl = e.target.closest('[data-play]');
     if (pl) return toggleAudio(pl.dataset.play);
     const sk = e.target.closest('[data-seek]');
@@ -969,7 +1070,7 @@ async function flushOutbox() {
       if (failed) {
         console.warn(failed);
         toast(failed.offline ? 'Không có mạng, tin nhắn chưa gửi được' : 'Gửi lỗi: ' + failed.message);
-        [...S.pending.values()].filter((p) => p.kind === 'react' && p.status === 'error').forEach((p) => S.pending.delete(p.id));
+        [...S.pending.values()].filter((p) => (p.kind === 'react' || p.kind === 'vote') && p.status === 'error').forEach((p) => S.pending.delete(p.id));
       }
       if (S.tab === 'chat') renderChat();
       if (failed) break;
@@ -1027,6 +1128,64 @@ function react(id, emoji) {
   flushOutbox();
 }
 
+function vote(id, opt) {
+  const m = allMessages().find((x) => x.id === id);
+  if (!m || !m.poll || S.pending.has(id)) return;
+  const cur = (m.votes && m.votes[S.me]) || [];
+  const next = m.poll.multi ? (cur.includes(opt) ? cur.filter((x) => x !== opt) : [...cur, opt]) : (cur.includes(opt) ? [] : [opt]);
+  if (navigator.vibrate) navigator.vibrate(10);
+  const ev = { id: uid(), kind: 'vote', target: id, choice: next, from: S.me, ts: Date.now() };
+  S.pending.set(ev.id, { ...ev, status: 'sending' });
+  renderChat();
+  flushOutbox();
+}
+
+function pollForm() {
+  openSheet(`<h3>Bình chọn</h3>
+    <label class="field"><span>Câu hỏi</span><input class="input" id="pq" placeholder="Đi ngày nào?" autocomplete="off"></label>
+    <div class="field"><span>Lựa chọn</span><div id="popts"></div><button class="link" id="padd" style="margin-top:6px">＋ Thêm lựa chọn</button></div>
+    <label class="check"><input type="checkbox" id="pmulti"> Cho chọn nhiều</label>
+    <div class="actions"><button class="btn ghost" id="cancel">Huỷ</button><button class="btn" id="save">Gửi</button></div>`, (sh, close) => {
+    const box = $('#popts', sh);
+    const addOpt = (v = '') => {
+      if (box.children.length >= 8) return;
+      const i = document.createElement('input');
+      i.className = 'input popt'; i.placeholder = `Lựa chọn ${box.children.length + 1}`; i.value = v; i.autocomplete = 'off';
+      box.appendChild(i);
+      return i;
+    };
+    addOpt(); addOpt();
+    $('#padd', sh).onclick = () => { const i = addOpt(); if (i) i.focus(); };
+    $('#cancel', sh).onclick = close;
+    setTimeout(() => $('#pq', sh).focus(), 250);
+    $('#save', sh).onclick = () => {
+      const q = $('#pq', sh).value.trim();
+      const opts = [...box.querySelectorAll('input')].map((x) => x.value.trim()).filter(Boolean);
+      if (!q) return toast('Nhập câu hỏi');
+      if (opts.length < 2) return toast('Cần ít nhất 2 lựa chọn');
+      close();
+      sendMessage({ type: 'poll', text: '📊 ' + q, poll: { q, multi: $('#pmulti', sh).checked, opts: opts.map((t) => ({ id: uid(), t })) } });
+    };
+  });
+}
+
+function editMessage(m) {
+  openSheet(`<h3>Sửa tin nhắn</h3>
+    <textarea class="input" id="et" rows="4">${esc(m.text || '')}</textarea>
+    <div class="actions"><button class="btn ghost" id="cancel">Huỷ</button><button class="btn" id="save">Lưu</button></div>`, (sh, close) => {
+    const t = $('#et', sh);
+    setTimeout(() => { t.focus(); t.setSelectionRange(t.value.length, t.value.length); }, 250);
+    $('#cancel', sh).onclick = close;
+    $('#save', sh).onclick = () => {
+      const v = t.value.trim();
+      if (!v) return toast('Tin nhắn không được để trống');
+      close();
+      if (v === m.text) return;
+      updateMessage(m.id, (x) => { x.text = v; x.edited = Date.now(); }, `${nameOf(S.me)} sửa tin nhắn`);
+    };
+  });
+}
+
 function messageMenu(id) {
   const m = allMessages().find((x) => x.id === id);
   if (!m || S.pending.has(id) || m.deleted) return;
@@ -1039,6 +1198,7 @@ function messageMenu(id) {
     <div class="menu-list card" style="padding:0 12px">
       <button data-a="reply">Trả lời</button>
       ${m.type === 'text' ? '<button data-a="copy">Sao chép</button>' : ''}
+      ${mine && m.type === 'text' ? '<button data-a="edit">Sửa</button>' : ''}
       ${m.type === 'image' ? '<button data-a="view">Xem ảnh</button>' : ''}
       ${m.type === 'gif' ? '<button data-a="savegif">Lưu vào GIF đã lưu</button>' : ''}
       ${mine ? '<button data-a="del" class="danger">Thu hồi</button>' : ''}
@@ -1062,6 +1222,7 @@ function messageMenu(id) {
       close();
       if (a.dataset.a === 'reply') setReply(id);
       if (a.dataset.a === 'copy') copyText(m.text);
+      if (a.dataset.a === 'edit') editMessage(m);
       if (a.dataset.a === 'savegif') saveGif({ url: m.gif.url, path: m.gif.path, w: m.gif.w, h: m.gif.h });
       if (a.dataset.a === 'view') { const url = await getImageUrl(m.img.path); openViewer(url); }
       if (a.dataset.a === 'del' && confirm('Thu hồi tin nhắn này?')) updateMessage(id, (t) => { t.deleted = true; delete t.text; delete t.reactions; }, `${nameOf(S.me)} thu hồi tin nhắn`);
@@ -1347,7 +1508,7 @@ function renderPicker() {
   const el = $('#picker');
   if (!el) return;
   if (!S.picker) { el.innerHTML = ''; el._sig = ''; return; }
-  const tabs = [['emoji', 'Emoji'], ['builtin', 'Sticker'], ['gif', 'GIF'], ['emojistk', 'Emoji lớn'], ['custom', 'Bộ sưu tập']];
+  const tabs = [['emoji', 'Emoji'], ['builtin', 'Sticker'], ['gif', 'GIF'], ['emojistk', 'Emoji lớn'], ['custom', 'Bộ sưu tập'], ['poll', '📊 Bình chọn']];
   let grid = '', cls = '', head = '';
   if (S.pickerTab === 'builtin') grid = BUILTIN.map((s) => `<button data-stk="b:${s.id}" title="${esc(s.name)}"><img src="${builtinUrl(s.id)}" alt="${esc(s.name)}"></button>`).join('');
   else if (S.pickerTab === 'emojistk') grid = EMOJI_STICKERS.map((e) => `<button data-stk="e:${e}">${e}</button>`).join('');
@@ -1383,6 +1544,7 @@ function renderPicker() {
   }
   el.onclick = (e) => {
     const t = e.target.closest('[data-pt]');
+    if (t && t.dataset.pt === 'poll') { S.picker = null; renderPicker(); return pollForm(); }
     if (t) { S.pickerTab = t.dataset.pt; return renderPicker(); }
     const cat = e.target.closest('[data-cat]');
     if (cat) return scrollToCat($('.picker-grid', el), cat.dataset.cat);
@@ -1522,6 +1684,7 @@ async function mutateProjects(fn, label) {
 }
 
 function renderProjects() {
+  if (S.dragging) return;
   const view = $('#view');
   if (S.openProject) {
     const p = findProject(S.openProject);
@@ -1545,6 +1708,7 @@ function renderProjects() {
   };
   const totalEst = active.reduce((s, p) => s + projStats(p).est, 0);
   view.innerHTML = `<div class="scroll"><div class="list">
+    ${todayCardHtml()}
     ${active.length ? `<div class="muted" style="font-size:13px;padding:0 4px">${active.length} dự án đang làm · Tổng dự kiến <b>${money(totalEst)}</b></div>` : ''}
     ${active.map(card).join('') || (finished.length ? '' : '<div class="empty"><div class="big">🗂️</div>Chưa có dự án nào</div>')}
     ${finished.length ? `<div class="section-title">Đã hoàn thành</div>${finished.map(card).join('')}` : ''}
@@ -1644,7 +1808,8 @@ function renderProjectDetail(view, p) {
   if (S.filter === 'done') tasks = tasks.filter((t) => t.done);
   if (S.filter === 'me') tasks = tasks.filter((t) => t.assignee === S.me || t.assignee === 'both');
   if (S.filter === 'other') tasks = tasks.filter((t) => t.assignee === S.other || t.assignee === 'both');
-  tasks = [...tasks].sort((a, b) => (a.done - b.done) || (a.createdAt - b.createdAt));
+  tasks = [...tasks].sort((a, b) => (a.done - b.done) || ((a.order ?? 1e6) - (b.order ?? 1e6)) || (a.createdAt - b.createdAt));
+  const canDrag = S.filter === 'all';
   const nDays = projDays(p);
   if (S.addDay == null || S.addDayPid !== p.id || S.addDay > nDays) { S.addDay = 0; S.addDayPid = p.id; }
   const taskRow = (t) => {
@@ -1661,7 +1826,7 @@ function renderProjectDetail(view, p) {
             ${t.due ? `<span class="chip ${late ? 'danger' : t.due === today ? 'warn' : ''}">Hạn ${fmtDate(t.due)}</span>` : ''}
             ${t.done && t.doneBy ? `<span class="chip ok">✓ ${esc(nameOf(t.doneBy))}</span>` : ''}
           </div>
-        </button></div>`;
+        </button>${canDrag ? `<button class="grip" data-drag="${t.id}" aria-label="Kéo để sắp xếp">${I.grip}</button>` : ''}</div>`;
     };
   const groups = Array.from({ length: nDays + 1 }, (_, d) => [d, tasks.filter((t) => taskDay(p, t) === d)]).filter(([d, list]) => list.length || S.filter === 'all');
   const prevScroll = $('#view .scroll') ? $('#view .scroll').scrollTop : 0;
@@ -1683,9 +1848,10 @@ function renderProjectDetail(view, p) {
     </div>
     <form class="quick-add" id="qa">${nDays ? daySelect(p, S.addDay, 'qa-d') : ''}<input class="input" id="qa-t" placeholder="Thêm nhiệm vụ" autocomplete="off"><button class="btn" style="width:46px;padding:0">${I.plus}</button></form>
     <div class="filters">${Object.entries(F).map(([k, n]) => `<button data-f="${k}" class="${S.filter === k ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>
-    ${nDays ? groups.map(([d, list]) => `<div class="day-head"><b>${dayName(p, d)}</b>${dayDate(p, d) ? `<span>${fmtDate(dayDate(p, d))}</span>` : ''}<span class="day-count">${list.filter((t) => t.done).length}/${list.length}</span><button class="day-add" data-addday="${d}" aria-label="Thêm">${I.plus}</button></div>${list.length ? `<div class="tasks">${list.map(taskRow).join('')}</div>` : '<div class="day-empty">Chưa có nhiệm vụ</div>'}`).join('') : tasks.length ? `<div class="tasks">${tasks.map(taskRow).join('')}</div>` : `<div class="empty"><div class="big">📝</div>${(p.tasks || []).length ? 'Không có nhiệm vụ nào ở mục này' : 'Chưa có nhiệm vụ nào'}</div>`}
+    ${nDays ? groups.map(([d, list]) => `<div class="day-head"><b>${dayName(p, d)}</b>${dayDate(p, d) ? `<span>${fmtDate(dayDate(p, d))}</span>` : ''}<span class="day-count">${list.filter((t) => t.done).length}/${list.length}</span><button class="day-add" data-addday="${d}" aria-label="Thêm">${I.plus}</button></div><div class="tasks" data-group="${d}">${list.map(taskRow).join('')}</div>`).join('') : tasks.length ? `<div class="tasks" data-group="0">${tasks.map(taskRow).join('')}</div>` : `<div class="empty"><div class="big">📝</div>${(p.tasks || []).length ? 'Không có nhiệm vụ nào ở mục này' : 'Chưa có nhiệm vụ nào'}</div>`}
   </div></div>`;
   $('#view .scroll').scrollTop = prevScroll;
+  view.onpointerdown = (e) => { const g = e.target.closest('[data-drag]'); if (g) { e.preventDefault(); startTaskDrag(e, g, p); } };
   if ($('#qa-d')) $('#qa-d').onchange = (e) => { S.addDay = parseInt(e.target.value, 10) || 0; };
   $('#qa').onsubmit = (e) => {
     e.preventDefault();
@@ -1722,6 +1888,78 @@ function renderProjectDetail(view, p) {
     const ed = e.target.closest('[data-edit]');
     if (ed) taskForm(p.id, ed.dataset.edit);
   };
+}
+
+function startTaskDrag(e, grip, p) {
+  const row = grip.closest('.task');
+  const sc = $('#view .scroll');
+  if (!row || !sc) return;
+  const snap = () => $$('#view .tasks[data-group]').map((g) => g.dataset.group + ':' + [...g.querySelectorAll('.task[data-tid]')].map((x) => x.dataset.tid).join(',')).join('|');
+  const before = snap();
+  const r = row.getBoundingClientRect();
+  const ghost = row.cloneNode(true);
+  ghost.classList.add('drag-ghost');
+  ghost.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px`;
+  document.body.appendChild(ghost);
+  row.classList.add('drag-src');
+  document.body.classList.add('dragging');
+  S.dragging = true;
+  if (navigator.vibrate) navigator.vibrate(15);
+  const offY = e.clientY - r.top;
+  let y = e.clientY, raf = 0;
+  const place = () => {
+    ghost.style.top = (y - offY) + 'px';
+    const el = document.elementFromPoint(r.left + r.width / 2, y);
+    if (!el) return;
+    const over = el.closest('.task');
+    const grp = el.closest('.tasks[data-group]');
+    const head = el.closest('.day-head');
+    if (over && over !== row && !over.classList.contains('drag-ghost')) {
+      const b = over.getBoundingClientRect();
+      const ref = y < b.top + b.height / 2 ? over : over.nextSibling;
+      if (ref !== row && row.nextSibling !== ref) over.parentNode.insertBefore(row, ref);
+    } else if (grp && !over && row.parentNode !== grp) grp.appendChild(row);
+    else if (head) {
+      const g2 = head.nextElementSibling;
+      if (g2 && g2.matches('.tasks[data-group]') && g2.firstChild !== row) g2.insertBefore(row, g2.firstChild);
+    }
+  };
+  const tick = () => {
+    const b = sc.getBoundingClientRect();
+    if (y < b.top + 70) sc.scrollTop -= 9; else if (y > b.bottom - 70) sc.scrollTop += 9;
+    place();
+    raf = requestAnimationFrame(tick);
+  };
+  const move = (ev) => { y = ev.clientY; };
+  const up = () => {
+    cancelAnimationFrame(raf);
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', up);
+    ghost.remove();
+    row.classList.remove('drag-src');
+    document.body.classList.remove('dragging');
+    S.dragging = false;
+    if (snap() === before) return renderAll();
+    const order = {};
+    $$('#view .tasks[data-group]').forEach((g) => {
+      const d = parseInt(g.dataset.group, 10) || 0;
+      [...g.querySelectorAll('.task[data-tid]')].forEach((x, i) => { order[x.dataset.tid] = { day: d, order: i }; });
+    });
+    const id = row.dataset.tid;
+    const t = p.tasks.find((x) => x.id === id);
+    const nd = projDays(p);
+    const moved = nd && t && order[id] && taskDay(p, t) !== order[id].day;
+    mutateProjects((d) => {
+      const pr = d.projects.find((x) => x.id === p.id);
+      if (!pr) return;
+      pr.tasks.forEach((k) => { const o = order[k.id]; if (!o) return; k.order = o.order; if (nd) k.day = o.day; });
+    }, `${nameOf(S.me)} ${moved ? `chuyển ${t.title} sang ${dayName(p, order[id].day)}` : 'sắp xếp nhiệm vụ'}`);
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+  raf = requestAnimationFrame(tick);
 }
 
 const STORY_MAX = 40 * 1024 * 1024;
@@ -1896,10 +2134,64 @@ function pickStory(pid) {
   inp.click();
 }
 
+const VIDEO_SQUEEZE = 12 * 1024 * 1024;
+async function compressVideo(file, onProgress) {
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return null;
+  const mime = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+  if (!mime) return null;
+  const url = URL.createObjectURL(file);
+  const v = document.createElement('video');
+  v.playsInline = true; v.preload = 'auto'; v.src = url;
+  let ac = null, raf = 0;
+  try {
+    await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = rej; setTimeout(rej, 15000); });
+    const dur = v.duration;
+    if (!isFinite(dur) || dur <= 0 || dur > 600) return null;
+    const sc = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round((v.videoWidth * sc) / 2) * 2; c.height = Math.round((v.videoHeight * sc) / 2) * 2;
+    const g = c.getContext('2d');
+    const stream = c.captureStream(30);
+    try {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      const dst = ac.createMediaStreamDestination();
+      ac.createMediaElementSource(v).connect(dst);
+      dst.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+    } catch {}
+    const rate = Math.min(2500000, Math.max(900000, (file.size * 8) / dur / 2));
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: rate, audioBitsPerSecond: 96000 });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    const stopped = new Promise((res) => { rec.onstop = res; });
+    const ended = new Promise((res) => { v.onended = res; });
+    g.drawImage(v, 0, 0, c.width, c.height);
+    rec.start(1000);
+    await v.play();
+    const draw = () => { g.drawImage(v, 0, 0, c.width, c.height); if (onProgress) onProgress(Math.min(1, v.currentTime / dur)); raf = requestAnimationFrame(draw); };
+    draw();
+    await ended;
+    cancelAnimationFrame(raf);
+    rec.stop();
+    await stopped;
+    const type = mime.split(';')[0];
+    const out = new Blob(chunks, { type });
+    if (!out.size) return null;
+    const name = file.name.replace(/\.[^.]+$/, '') + (type === 'video/mp4' ? '.mp4' : '.webm');
+    return new File([out], name, { type });
+  } catch {
+    return null;
+  } finally {
+    cancelAnimationFrame(raf);
+    if (ac) ac.close().catch(() => {});
+    v.removeAttribute('src'); v.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
 function composeStory(pid, files) {
-  const tooBig = files.filter((f) => f.type.startsWith('video/') && f.size > STORY_MAX);
+  const tooBig = files.filter((f) => f.type.startsWith('video/') && f.size > STORY_MAX * 8);
   files = files.filter((f) => (f.type.startsWith('image/') || f.type.startsWith('video/')) && !tooBig.includes(f));
-  if (tooBig.length) toast(`Video tối đa ${fmtSize(STORY_MAX)}, đã bỏ qua ${tooBig.length} tệp quá lớn`, 4500);
+  if (tooBig.length) toast(`Đã bỏ qua ${tooBig.length} video quá lớn`, 4500);
   if (!files.length) return;
   const urls = files.map((f) => URL.createObjectURL(f));
   openSheet(`<h3>Thêm story</h3>
@@ -1913,7 +2205,14 @@ function composeStory(pid, files) {
       btn.disabled = true; btn.textContent = 'Đang xử lý…';
       const caption = $('#sc', sh).value.trim();
       try {
-        for (const f of files) {
+        for (let f of files) {
+          if (f.type.startsWith('video/') && f.size > VIDEO_SQUEEZE) {
+            btn.textContent = 'Đang nén video 0%';
+            const out = await compressVideo(f, (r) => { btn.textContent = `Đang nén video ${Math.round(r * 100)}%`; });
+            if (out && out.size < f.size * 0.85) f = out;
+            btn.textContent = 'Đang xử lý…';
+          }
+          if (f.type.startsWith('video/') && f.size > STORY_MAX) { toast(`Video vẫn lớn hơn ${fmtSize(STORY_MAX)} nên chưa đăng được`, 4500); continue; }
           const q = await prepareStory(pid, f, caption);
           q.status = 'sending'; q.progress = 0;
           S.storyQ.set(q.id, q);
@@ -2025,8 +2324,44 @@ const PET_MAX_FISH = 100;
 const clamp = (v) => Math.max(0, Math.min(100, v));
 const PET_ACT = {
   feed: 'cho mèo ăn', pet: 'vuốt mèo', bath: 'tắm cho mèo', play: 'chơi với mèo', sleep: 'cho mèo đi ngủ', wake: 'đánh thức mèo',
-  fishfeed: 'cho cá ăn', water: 'thay nước bể cá', catch: 'bắt được cá', rename: 'đổi tên',
+  fishfeed: 'cho cá ăn', water: 'thay nước bể cá', catch: 'bắt được cá', rename: 'đổi tên', decor: 'trang trí',
 };
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+function petStreak(d) {
+  const set = new Set(d.days || []);
+  const dt = new Date();
+  if (!set.has(ymd(dt))) dt.setDate(dt.getDate() - 1);
+  let n = 0;
+  while (set.has(ymd(dt))) { n++; dt.setDate(dt.getDate() - 1); }
+  return n;
+}
+function petProgress(d) {
+  let tasks = 0;
+  for (const p of (S.projects && S.projects.projects) || []) for (const t of p.tasks || []) if (t.done) tasks++;
+  const acts = d.acts || 0, catches = d.catches || 0;
+  const streak = petStreak(d);
+  return { acts, catches, tasks, streak, best: Math.max(d.best || 0, streak), points: acts + catches * 10 + tasks * 3 };
+}
+const BADGES = [
+  ['first', '🐾', 'Lần đầu chăm', (x) => x.acts >= 1],
+  ['s3', '🔥', '3 ngày liền', (x) => x.best >= 3],
+  ['s7', '🌟', '7 ngày liền', (x) => x.best >= 7],
+  ['s30', '🏆', '30 ngày liền', (x) => x.best >= 30],
+  ['c1', '🐟', 'Bắt cá đầu tiên', (x) => x.catches >= 1],
+  ['c5', '🎣', 'Mèo săn cá', (x) => x.catches >= 5],
+  ['c10', '👑', 'Vua bể cá', (x) => x.catches >= 10],
+  ['a50', '💛', '50 lần chăm', (x) => x.acts >= 50],
+  ['a200', '💖', '200 lần chăm', (x) => x.acts >= 200],
+  ['t10', '✅', '10 việc xong', (x) => x.tasks >= 10],
+  ['t50', '🚀', '50 việc xong', (x) => x.tasks >= 50],
+  ['p500', '💎', '500 điểm', (x) => x.points >= 500],
+];
+const DECOR = [
+  ['bow', 'hat', '🎀', 'Nơ hồng', 20], ['flower', 'hat', '🌼', 'Hoa cài', 40], ['party', 'hat', '🥳', 'Mũ tiệc', 80], ['crown', 'hat', '👑', 'Vương miện', 160],
+  ['shell', 'tank', '🐚', 'Vỏ sò', 25], ['castle', 'tank', '🏰', 'Lâu đài', 70], ['chest', 'tank', '🪙', 'Rương báu', 120], ['friend', 'tank', '🐠', 'Cá bạn', 200],
+  ['plant', 'room', '🪴', 'Chậu cây', 30], ['rug', 'room', '🟣', 'Thảm tròn', 60], ['frame', 'room', '🖼️', 'Tranh treo', 100], ['lamp', 'room', '💡', 'Đèn treo', 140],
+];
+const decorOn = (d, id) => { const x = d.decor || {}; return x.hat === id || (x.on || []).includes(id); };
 
 function petDefault(now = Date.now()) {
   return {
@@ -2076,6 +2411,10 @@ const CAT_SVG = `
   <rect width="360" height="260" class="p-wall"/>
   <g class="p-window"><rect x="24" y="22" width="78" height="62" rx="6" class="p-frame"/><rect x="30" y="28" width="66" height="50" rx="3" class="p-sky"/><circle cx="80" cy="42" r="8" class="p-sun"/><path d="M63 28v50M30 53h66" class="p-bars"/></g>
   <rect y="204" width="360" height="56" class="p-floor"/>
+  <g class="dec dec-frame"><rect x="246" y="10" width="52" height="40" rx="3" fill="#8a5a3b"/><rect x="250" y="14" width="44" height="32" fill="#cfe8ff"/><path d="M250 46l14-16 10 10 8-7 12 13z" fill="#6cbf7a"/><circle cx="284" cy="22" r="4" fill="#ffd166"/></g>
+  <g class="dec dec-plant"><rect x="118" y="44" width="58" height="5" rx="2" fill="#a47148"/><path d="M148 30c-10-6-12-18-4-22c2 8 6 12 4 22zM148 30c8-8 18-8 22-2c-8 2-14 2-22 2zM148 30c-2-10 4-20 12-20c-2 8-6 14-12 20zM148 30c-8-2-16 0-18 6c8 0 12-2 18-6z" fill="#4caf50"/><path d="M137 44l3-14h16l3 14z" fill="#d9735b"/></g>
+  <g class="dec dec-lamp"><path d="M192 0v24" stroke="#666" stroke-width="2"/><path d="M178 38q14-18 28 0z" fill="#f4c542"/><ellipse cx="192" cy="39" rx="5" ry="3" fill="#fff6c2"/><path d="M180 40l-22 60h68l-22-60z" fill="#fff3b0" opacity=".22"/></g>
+  <g class="dec dec-rug"><ellipse cx="112" cy="214" rx="80" ry="13" fill="#b28dd6"/><ellipse cx="112" cy="214" rx="64" ry="9" fill="none" stroke="#e7d6f7" stroke-width="2" stroke-dasharray="5 4"/></g>
   <rect x="198" y="152" width="146" height="54" rx="6" class="p-cab"/>
   <rect x="206" y="164" width="60" height="34" rx="4" class="p-door"/><rect x="276" y="164" width="60" height="34" rx="4" class="p-door"/>
   <g id="p-tank">
@@ -2083,6 +2422,10 @@ const CAT_SVG = `
     <rect x="212" y="74" width="120" height="74" rx="7" class="p-water" id="p-water"/>
     <path d="M212 138q20-8 40 0t40 0t40 0v4a6 6 0 0 1-6 6h-108a6 6 0 0 1-6-6z" class="p-sand"/>
     <path d="M232 142c-4-14 6-20 0-34M232 142c6-12-2-18 6-30M318 142c4-12-4-18 2-28" class="p-weed"/>
+    <g class="dec dec-castle"><rect x="240" y="120" width="22" height="24" fill="#c2ad93"/><rect x="235" y="110" width="9" height="34" fill="#ab967c"/><rect x="258" y="110" width="9" height="34" fill="#ab967c"/><path d="M235 110v-4h3v4h3v-4h3v4M258 110v-4h3v4h3v-4h3v4" fill="none" stroke="#ab967c" stroke-width="2"/><rect x="248" y="132" width="7" height="12" rx="3.5" fill="#5b4a3a"/><path d="M262 104v-10l8 3-8 3" fill="#ff6f6f" stroke="#777" stroke-width="1"/></g>
+    <g class="dec dec-chest"><rect x="286" y="134" width="20" height="11" rx="2" fill="#8b5a2b"/><path d="M286 135q10-9 20 0z" fill="#a0522d"/><rect x="294" y="133" width="4" height="6" rx="1" fill="#ffd166"/><circle cx="291" cy="131" r="1.6" fill="#ffd166"/><circle cx="300" cy="128" r="1.3" fill="#ffd166"/></g>
+    <g class="dec dec-shell"><path d="M312 147q8-14 16 0z" fill="#ffb4a2"/><path d="M320 147v-10M316 147l2-8M324 147l-2-8" stroke="#e98a78" stroke-width="1.2"/></g>
+    <g class="dec dec-friend" transform="translate(250 92)"><g class="p-swim2"><path d="M-8 0c3-5 11-5 14 0c-3 5-11 5-14 0z" fill="#4fc3f7"/><path d="M-7 0l-6-5v10z" fill="#29a3d9"/><circle cx="3" cy="-1" r="1.2" fill="#1d1d1f"/></g></g>
     <g class="p-bubbles"><circle cx="300" cy="130" r="2.4"/><circle cx="304" cy="120" r="1.8"/><circle cx="298" cy="110" r="2.2"/></g>
     <g transform="translate(272 106)"><g class="p-drop"><g class="p-swim" id="p-swim"><g id="p-fish">
       <path d="M-16 0c6-10 22-10 28 0c-6 10-22 10-28 0z" class="p-fishbody"/>
@@ -2114,6 +2457,10 @@ const CAT_SVG = `
       <path d="M108 132q7-6 14 0" class="p-line p-mouth-sad"/>
       <path d="M78 118l-20-4M78 124h-20M152 118l20-4M152 124h20" class="p-whisker"/>
       <g class="p-dirt"><circle cx="100" cy="96" r="3"/><circle cx="133" cy="130" r="2.6"/></g>
+      <g class="dec dec-bow" transform="translate(138 82)"><path d="M0 0l-11-8v16zM0 0l11-8v16z" fill="#ff6fa5"/><circle r="3.6" fill="#ff3d87"/></g>
+      <g class="dec dec-flower" transform="translate(91 84)"><g fill="#fff"><circle cx="0" cy="-6" r="4"/><circle cx="5.7" cy="-1.9" r="4"/><circle cx="3.5" cy="4.9" r="4"/><circle cx="-3.5" cy="4.9" r="4"/><circle cx="-5.7" cy="-1.9" r="4"/></g><circle r="3.6" fill="#ffc83d"/></g>
+      <g class="dec dec-party"><path d="M101 84l14-34 14 34z" fill="#7c5cff"/><path d="M110 72h10M107.6 78h14.8" stroke="#ffd166" stroke-width="3"/><circle cx="115" cy="50" r="4.4" fill="#ff6fa5"/></g>
+      <g class="dec dec-crown"><path d="M96 84l-3-20 11 9 11-15 11 15 11-9-3 20z" fill="#ffc83d" stroke="#e0a100" stroke-width="1.5" stroke-linejoin="round"/><circle cx="115" cy="76" r="2.6" fill="#ff4d6d"/><circle cx="104" cy="79" r="2" fill="#4dabf7"/><circle cx="126" cy="79" r="2" fill="#4dabf7"/></g>
     </g>
     <g class="p-dirt"><circle cx="92" cy="168" r="4"/><circle cx="138" cy="160" r="3.4"/><circle cx="128" cy="190" r="3"/></g>
     <g class="p-stink"><path d="M70 150q-6-8 0-16t0-16M160 140q6-8 0-16t0-16" /></g>
@@ -2168,6 +2515,7 @@ const PET_LINES = {
 const PET_REMOTE = {
   feed: 'vừa cho mình ăn đó', pet: 'vừa vuốt ve mình', bath: 'vừa tắm cho mình', play: 'vừa chơi với mình',
   sleep: 'vừa cho mình đi ngủ', wake: 'vừa đánh thức mình', fishfeed: 'vừa cho cá ăn', water: 'vừa thay nước bể cá', rename: 'vừa đặt tên mới',
+  decor: 'vừa trang trí lại cho mình nè ✨',
 };
 
 function petSay(text, ms = 3200) {
@@ -2267,6 +2615,13 @@ async function mutatePet(fn, act, local = true) {
     d = d && d.cat ? d : petDefault(now);
     petSettle(d, now);
     fn(d);
+    if (!['rename', 'decor'].includes(act)) {
+      d.acts = (d.acts || 0) + 1;
+      const k = ymd(new Date(now));
+      const days = d.days || [];
+      if (days[days.length - 1] !== k) d.days = [...days, k].slice(-60);
+      d.best = Math.max(d.best || 0, petStreak(d));
+    }
     d.log = [...(d.log || []), entry].slice(-10);
     return d;
   };
@@ -2312,6 +2667,23 @@ async function petCheckCatch() {
   renderPet();
 }
 
+function petDecor(id) {
+  const it = DECOR.find((x) => x[0] === id);
+  if (!it) return;
+  const d = petNow();
+  const pg = petProgress(d);
+  if (pg.points < it[4]) return petSay(`Cần ${it[4]} điểm mới mở được ${it[3]}, còn thiếu ${it[4] - pg.points} điểm`);
+  const on = decorOn(d, id);
+  mutatePet((x) => {
+    const dc = { hat: null, on: [], ...(x.decor || {}) };
+    if (it[1] === 'hat') dc.hat = on ? null : id;
+    else dc.on = on ? dc.on.filter((k) => k !== id) : [...dc.on, id];
+    x.decor = dc;
+  }, 'decor');
+  petFx(it[2], 32, 40, 2);
+  setTimeout(() => petSay(on ? 'Cất đi cũng được meo' : pick(['Đẹp quá đi meo ✨', 'Thích cái này ghê 😻', 'Phòng xinh hơn hẳn luôn'])), 300);
+}
+
 function petRename() {
   const d = petNow();
   openSheet(`<h3>Đặt tên</h3>
@@ -2342,6 +2714,8 @@ function renderPet() {
       <div class="pet-head"><button class="pet-name" id="pet-name"></button><span class="muted" id="pet-mood"></span></div>
       <div class="pet-actions" id="pet-actions">${PET_BTNS.map(([k, e, n]) => `<button class="pact" data-pa="${k}"><span>${e}</span><b>${n}</b></button>`).join('')}</div>
       <div class="card pet-stats" id="pet-stats"></div>
+      <div class="card pet-ach" id="pet-ach"></div>
+      <div class="card pet-decor" id="pet-decor"></div>
     </div></div>`;
     view.onclick = (e) => {
       const b = e.target.closest('[data-pa]');
@@ -2349,6 +2723,10 @@ function renderPet() {
       if (e.target.closest('#p-cat')) return petAction('pet');
       if (e.target.closest('#p-tank') && petNow().fish.food <= 60) return petAction('fishfeed');
       if (e.target.closest('#pet-name')) return petRename();
+      const dc = e.target.closest('[data-dec]');
+      if (dc) return petDecor(dc.dataset.dec);
+      const bd = e.target.closest('[data-badge]');
+      if (bd) { const b = BADGES.find((x) => x[0] === bd.dataset.badge); if (b) petSay(bd.classList.contains('got') ? `Huy hiệu ${b[1]} ${b[2]}, giỏi ghê 😻` : `Cố lên, còn huy hiệu ${b[2]} nữa đó`); }
     };
     setTimeout(() => petSay(petGreet(petNow().cat)), 500);
   }
@@ -2370,6 +2748,19 @@ function renderPet() {
   sb.innerHTML = c.sleeping ? '<span>☀️</span><b>Đánh thức</b>' : '<span>😴</span><b>Đi ngủ</b>';
   $('#pet-stats').innerHTML = `<div class="pet-col"><h4>${esc(c.name)}</h4>${petBar('No bụng', c.hunger)}${petBar('Vui vẻ', c.fun)}${petBar('Sạch sẽ', c.clean)}${petBar('Năng lượng', c.energy)}</div>
     <div class="pet-col"><h4>${esc(f.name)}</h4>${petBar('No bụng', f.food, 'fish')}${petBar('Nước sạch', f.water, 'fish')}${petBar('Lớn', f.size, 'fish grow')}</div>`;
+  const pg = petProgress(d);
+  DECOR.forEach(([id]) => svg.classList.toggle('d-' + id, decorOn(d, id)));
+  const earned = BADGES.filter((b) => b[3](pg));
+  $('#pet-ach').innerHTML = `<div class="ach-top"><div><b>🔥 ${pg.streak}</b><small>ngày liền</small></div><div><b>🏅 ${pg.best}</b><small>kỷ lục</small></div><div><b>⭐ ${pg.points}</b><small>điểm</small></div><div><b>${earned.length}/${BADGES.length}</b><small>huy hiệu</small></div></div>
+    <div class="pbadges">${BADGES.map((b) => `<button class="pbadge ${earned.includes(b) ? 'got' : ''}" data-badge="${b[0]}"><span>${b[1]}</span><small>${esc(b[2])}</small></button>`).join('')}</div>`;
+  $('#pet-decor').innerHTML = `<h4>Trang trí</h4><div class="decor">${DECOR.map(([id, , e, n, cost]) => { const on = decorOn(d, id), open = pg.points >= cost; return `<button class="dec-item ${on ? 'on' : ''} ${open ? '' : 'locked'}" data-dec="${id}"><span>${e}</span><b>${esc(n)}</b><small>${on ? 'Đang dùng' : open ? 'Dùng' : `🔒 ${cost} điểm`}</small></button>`; }).join('')}</div>`;
+  const seenB = LS.get('badgesSeen');
+  const ids = earned.map((b) => b[0]);
+  if (!Array.isArray(seenB)) LS.set('badgesSeen', ids);
+  else {
+    const nb = earned.filter((b) => !seenB.includes(b[0]));
+    if (nb.length) { LS.set('badgesSeen', [...new Set([...seenB, ...ids])]); setTimeout(() => { petFx('🏅', 30, 30, 3); petSay(`Hai bạn vừa nhận huy hiệu ${nb[0][1]} ${nb[0][2]}! 🎉`, 4500); }, 1800); }
+  }
   const fresh = (d.log || []).filter((l) => l.ts > (S._petSeen || 0) && l.by !== S.me && l.by !== 'cat' && Date.now() - l.ts < 120000);
   if (S._petSeen && fresh.length) {
     const last = fresh[fresh.length - 1];
@@ -2466,21 +2857,25 @@ function renderSettings() {
       <div class="set-item"><div class="lbl">Giao diện</div>
         <div class="seg" style="width:190px" id="theme">${[['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']].map(([k, n]) => `<button data-t="${k}" class="${theme === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
       <button class="set-item" data-a="giphy"><div class="lbl">GIF trên mạng<small>${S.prefs.giphyKey ? 'Đã có khoá GIPHY' : 'Chưa có khoá GIPHY'}</small></div></button>
+      <div class="set-item"><div class="lbl">Nhắc việc mỗi ngày</div>
+        ${remOn() ? `<input class="input rem-time" id="remt" type="time" value="${esc(remTime())}">` : ''}
+        <div class="seg" style="width:110px" id="remon">${[[0, 'Tắt'], [1, 'Bật']].map(([k, n]) => `<button data-r="${k}" class="${+remOn() === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
       ${notif !== 'na' ? `<button class="set-item" data-a="notif"><div class="lbl">Thông báo tin nhắn mới<small>${notif === 'granted' ? 'Đã bật' : notif === 'denied' ? 'Đang bị chặn' : 'Đang tắt'}</small></div></button>` : ''}
     </div>
     ${BG && !S.demo ? bgSettingsHtml() : ''}
     <div class="set-group">
       <div class="set-item"><div class="lbl">Kho dữ liệu<small>${S.demo ? 'Trên thiết bị này' : `github.com/${esc(S.cfg.owner)}/${esc(S.cfg.repo)}`}</small></div></div>
+      ${S.demo ? '' : '<button class="set-item" data-a="storage"><div class="lbl">Dung lượng</div></button>'}
       <div class="set-item"><div class="lbl">Đồng bộ<small>${S.lastSync ? 'Lần cuối ' + hhmm(S.lastSync) : '—'}${S.store.rateRemaining != null ? ` · Còn ${S.store.rateRemaining} lượt API trong giờ` : ''}</small></div></div>
       ${S.demo ? '' : `<button class="set-item" data-a="code"><div class="lbl">Mã cấu hình</div></button>
       <button class="set-item" data-a="chpw"><div class="lbl">Đổi mật khẩu hoặc token</div></button>`}
     </div>
     <div class="set-group">
       ${S.demo ? '<button class="set-item danger" data-a="exitdemo"><div class="lbl">Thoát bản dùng thử</div></button><button class="set-item danger" data-a="wipedemo"><div class="lbl">Xoá dữ liệu dùng thử</div></button>'
-    : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng</div></button>
+    : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.9</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.0</p>
   </div></div>`;
   const bgm = $('#bgmode');
   if (bgm) bgm.onclick = async (e) => {
@@ -2490,6 +2885,8 @@ function renderSettings() {
     if (b.dataset.m !== 'off' && S.bg && !S.bg.notifications) await BG.requestNotifications().catch(() => {});
     renderSettings();
   };
+  $('#remon').onclick = (e) => { const b = e.target.closest('[data-r]'); if (!b) return; LS.set('remind', +b.dataset.r); remSig = ''; syncReminders(); if (+b.dataset.r && BG) BG.requestNotifications().catch(() => {}); renderSettings(); };
+  if ($('#remt')) $('#remt').onchange = (e) => { if (e.target.value) { LS.set('remindAt', e.target.value); syncReminders(); toast(`Sẽ nhắc lúc ${e.target.value} mỗi ngày`); } };
   $('#theme').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; LS.set('theme', b.dataset.t); applyTheme(b.dataset.t); renderSettings(); };
   view.onclick = async (e) => {
     const a = e.target.closest('[data-a]');
@@ -2507,11 +2904,223 @@ function renderSettings() {
     if (act === 'notif') { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Đã bật thông báo' : 'Chưa bật thông báo'); renderSettings(); }
     if (act === 'code') openSheet(`<h3>Mã cấu hình</h3><div class="code-box">${esc(savedCode() || '')}</div><div class="actions" style="margin-top:12px"><button class="btn" id="cp">Sao chép</button></div>`, (sh) => { $('#cp', sh).onclick = () => copyText(savedCode()); });
     if (act === 'chpw') changePassword();
-    if (act === 'lock') { LS.del('session'); SS.del(); location.reload(); }
+    if (act === 'lock') lockSettings();
+    if (act === 'storage') storageSheet();
     if (act === 'forget' && confirm('Đăng xuất và xoá mã cấu hình khỏi thiết bị này? Dữ liệu trên GitHub vẫn được giữ nguyên.')) { if (BG) await BG.configure({ mode: 'off' }).catch(() => {}); ['session', 'code', 'me', 'lastRead'].forEach(LS.del); SS.del(); caches.delete('duanma-img').catch(() => {}); idbClear().finally(() => location.reload()); }
     if (act === 'exitdemo') { LS.del('session'); LS.del('me'); location.reload(); }
     if (act === 'wipedemo' && confirm('Xoá toàn bộ dữ liệu dùng thử?')) { localStorage.removeItem('duanma_demo_db'); ['session', 'me', 'lastRead'].forEach(LS.del); location.reload(); }
   };
+}
+
+const REPO_SOFT = 1024 * 1024 * 1024;
+async function storageSheet() {
+  openSheet(`<h3>Dung lượng</h3><div id="stg"><div class="muted">Đang tính…</div></div>`, async (sh) => {
+    const box = $('#stg', sh);
+    try {
+      const repo = await S.store.req('');
+      const tree = await S.store.req(`/git/trees/${S.store.head || S.store.branch}?recursive=1`);
+      const cats = [['chat/', 'Tin nhắn', '💬'], ['images/', 'Ảnh', '📷'], ['stories/', 'Story', '🎞️'], ['audio/', 'Ghi âm', '🎤'], ['gifs/', 'GIF', '🎬'], ['stickers/', 'Sticker', '😺']];
+      const sum = new Map(cats.map((c) => [c[0], 0]));
+      let other = 0, cur = 0;
+      for (const t of tree.tree || []) {
+        if (t.type !== 'blob') continue;
+        cur += t.size || 0;
+        const c = cats.find((x) => t.path.startsWith(x[0]));
+        if (c) sum.set(c[0], sum.get(c[0]) + (t.size || 0)); else other += t.size || 0;
+      }
+      const total = Math.max((repo.size || 0) * 1024, cur);
+      const pct = Math.min(100, (total / REPO_SOFT) * 100);
+      const lvl = pct > 85 ? 'danger' : pct > 65 ? 'warn' : 'ok';
+      const max = Math.max(1, ...sum.values(), other);
+      const line = (ico, n, v) => `<div class="stg-row"><span>${ico} ${n}</span><div class="stg-bar"><i style="width:${(v / max) * 100}%"></i></div><b>${fmtSize(v)}</b></div>`;
+      box.innerHTML = `<div class="stg-total ${lvl}"><b>${fmtSize(total)}</b><span>/ 1 GB</span></div>
+        <div class="progress stg-prog ${lvl}"><div style="width:${pct.toFixed(1)}%"></div></div>
+        <div class="muted" style="font-size:13px;margin:6px 0 14px">${pct > 85 ? 'Kho sắp đầy, nên tạo kho mới cho dữ liệu sau này' : pct > 65 ? 'Kho đã dùng khá nhiều, hạn chế gửi video dài' : 'Còn nhiều chỗ trống'}</div>
+        ${cats.map((c) => line(c[2], c[1], sum.get(c[0]))).join('')}${line('📦', 'Khác', other)}`;
+    } catch (e) {
+      box.innerHTML = `<div class="err">Chưa lấy được dung lượng: ${esc(e.message)}</div>`;
+    }
+  });
+}
+
+const sha256 = async (str) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)))].map((x) => x.toString(16).padStart(2, '0')).join('');
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+const FP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 11v3a8 8 0 0 1-1.6 4.8M8.5 20.5A11 11 0 0 0 9 14v-2a3 3 0 0 1 6 0v1M15 17.5V20M18.7 17A18 18 0 0 0 19 14v-2a7 7 0 0 0-11.9-5M5 9.5A7 7 0 0 0 5 12v2a12 12 0 0 1-.6 3.7"/></svg>';
+
+async function bioAvailable() {
+  try {
+    if (BG) return !!(await BG.canBiometric()).available;
+    return !!(window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+  } catch { return false; }
+}
+
+async function bioEnroll() {
+  if (BG) return !!(await BG.biometric({ title: 'Bật mở khoá sinh trắc học' })).ok;
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)),
+    rp: { name: APP },
+    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: nameOf(S.me), displayName: nameOf(S.me) },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+    timeout: 60000,
+  } });
+  if (!cred) return false;
+  LS.set('bioCred', b64u(cred.rawId));
+  return true;
+}
+
+async function bioVerify() {
+  try {
+    if (BG) return !!(await BG.biometric({ title: `Mở khoá ${APP}` })).ok;
+    const id = LS.get('bioCred');
+    if (!id) return false;
+    const r = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64u(id) }], userVerification: 'required', timeout: 60000 } });
+    return !!r;
+  } catch { return false; }
+}
+
+function pinPad({ title, len, onPin, bio, onForgot, onCancel, foot }) {
+  const el = document.createElement('div');
+  el.className = 'lock';
+  const draw = () => {
+    el.innerHTML = `<div class="lock-in">${CAT_HEAD}<h2>${esc(title)}</h2><div class="pin-dots">${Array.from({ length: len }, (_, i) => `<i class="${i < val.length ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="lock-err">${esc(err)}</div>
+      <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}">${n}</button>`).join('')}<button data-k="bio" class="kp-x">${bio ? FP : ''}</button><button data-k="0">0</button><button data-k="del" class="kp-x">⌫</button></div>
+      <div class="lock-foot">${onForgot ? '<button class="link" data-k="forgot">Quên mã PIN</button>' : ''}${onCancel ? '<button class="link" data-k="cancel">Huỷ</button>' : ''}${foot || ''}</div></div>`;
+  };
+  let val = '', err = '', busy = false;
+  draw();
+  const press = async (k) => {
+    if (busy) return;
+    if (k === 'forgot') return onForgot();
+    if (k === 'cancel') { el.remove(); return onCancel(); }
+    if (k === 'bio') { if (bio) bio(); return; }
+    if (k === 'del') { val = val.slice(0, -1); err = ''; return draw(); }
+    if (!/^\d$/.test(k) || val.length >= len) return;
+    val += k; err = '';
+    if (navigator.vibrate) navigator.vibrate(8);
+    draw();
+    if (val.length === len) {
+      busy = true;
+      const r = await onPin(val);
+      busy = false;
+      if (r === true) return;
+      err = typeof r === 'string' ? r : 'Mã PIN không đúng';
+      val = '';
+      draw();
+      el.querySelector('.pin-dots').classList.add('shake');
+    }
+  };
+  el.onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) press(b.dataset.k); };
+  el.addEventListener('keydown', (e) => { if (/^\d$/.test(e.key)) press(e.key); if (e.key === 'Backspace') press('del'); });
+  el.tabIndex = -1;
+  document.body.appendChild(el);
+  setTimeout(() => el.focus(), 50);
+  el.setTitle = (t) => { title = t; draw(); };
+  el.setLen = (n) => { len = n; val = ''; draw(); };
+  return el;
+}
+
+function lockCheck() {
+  if (!LS.get('pinHash') || S.locked || S.demo || !S.me) return;
+  const at = LS.get('hiddenAt', 0);
+  if (at && Date.now() - at >= LS.get('lockDelay', 60000)) showLock();
+}
+
+function showLock() {
+  if (!LS.get('pinHash') || S.locked) return;
+  S.locked = true;
+  if (document.activeElement) document.activeElement.blur();
+  let fails = 0, until = 0;
+  const bioOn = !!LS.get('bioOn');
+  const unlock = () => { S.locked = false; LS.del('hiddenAt'); el.classList.add('out'); setTimeout(() => el.remove(), 250); setTimeout(dailyBrief, 600); };
+  const tryBio = async () => { if (await bioVerify()) unlock(); };
+  const el = pinPad({
+    title: 'Nhập mã PIN', len: LS.get('pinLen', 4),
+    bio: bioOn ? tryBio : null,
+    onPin: async (pin) => {
+      if (Date.now() < until) return `Thử lại sau ${Math.ceil((until - Date.now()) / 1000)} giây`;
+      if (await sha256(LS.get('pinSalt') + pin) === LS.get('pinHash')) { unlock(); return true; }
+      fails++;
+      if (fails % 5 === 0) { until = Date.now() + 30000; return 'Sai quá nhiều lần, thử lại sau 30 giây'; }
+      return 'Mã PIN không đúng';
+    },
+    onForgot: () => {
+      if (!confirm('Đăng nhập lại bằng mật khẩu chung để đặt lại mã PIN?')) return;
+      ['pinHash', 'pinSalt', 'pinLen', 'bioOn', 'bioCred', 'session'].forEach(LS.del);
+      SS.del();
+      location.reload();
+    },
+  });
+  el.classList.add('lock-main');
+  if (bioOn) setTimeout(tryBio, 350);
+}
+
+function pinSetup(done) {
+  let first = null, len = 4;
+  const el = pinPad({
+    title: 'Đặt mã PIN mới', len,
+    foot: '<button class="link" data-k="len">Dùng mã 6 số</button>',
+    onCancel: () => done && done(false),
+    onPin: async (pin) => {
+      if (!first) { first = pin; el.setTitle('Nhập lại mã PIN'); el.setLen(len); return true; }
+      if (pin !== first) { first = null; el.setTitle('Đặt mã PIN mới'); return 'Hai lần nhập không khớp'; }
+      const salt = b64u(crypto.getRandomValues(new Uint8Array(16)));
+      LS.set('pinSalt', salt); LS.set('pinLen', len); LS.set('pinHash', await sha256(salt + pin));
+      el.remove();
+      toast('Đã đặt mã PIN');
+      if (done) done(true);
+      return true;
+    },
+  });
+  el.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-k="len"]')) return;
+    len = len === 4 ? 6 : 4; first = null;
+    el.setLen(len);
+    el.querySelector('[data-k="len"]').textContent = len === 4 ? 'Dùng mã 6 số' : 'Dùng mã 4 số';
+  }, true);
+}
+
+async function lockSettings() {
+  const has = !!LS.get('pinHash');
+  const canBio = has && await bioAvailable();
+  const delay = LS.get('lockDelay', 60000);
+  openSheet(`<h3>Khoá ứng dụng</h3>
+    <div class="menu-list card" style="padding:0 12px">
+      ${has ? `<button data-a="pinchange">Đổi mã PIN</button>
+      <div class="set-row"><span>Tự khoá sau</span><div class="seg" id="ldelay">${[[30000, '30 giây'], [60000, '1 phút'], [300000, '5 phút']].map(([k, n]) => `<button data-d="${k}" class="${delay === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+      ${canBio ? `<div class="set-row"><span>Vân tay hoặc khuôn mặt</span><div class="seg" id="lbio" style="width:110px">${[[0, 'Tắt'], [1, 'Bật']].map(([k, n]) => `<button data-b="${k}" class="${+!!LS.get('bioOn') === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>` : ''}
+      <button data-a="locknow">Khoá ngay</button>
+      <button data-a="pinoff" class="danger">Tắt mã PIN</button>`
+    : `<button data-a="pinset">Đặt mã PIN</button>
+      <button data-a="logout">Khoá bằng mật khẩu chung</button>`}
+    </div>`, (sh, close) => {
+    const dl = $('#ldelay', sh);
+    if (dl) dl.onclick = (e) => { const b = e.target.closest('[data-d]'); if (!b) return; LS.set('lockDelay', +b.dataset.d); $$('#ldelay button', sh).forEach((x) => x.classList.toggle('on', x === b)); };
+    const lb = $('#lbio', sh);
+    if (lb) lb.onclick = async (e) => {
+      const b = e.target.closest('[data-b]');
+      if (!b) return;
+      if (+b.dataset.b) {
+        let ok = false;
+        try { ok = await bioEnroll(); } catch {}
+        if (!ok) return toast('Chưa bật được mở khoá sinh trắc học');
+        LS.set('bioOn', 1);
+      } else { LS.del('bioOn'); LS.del('bioCred'); }
+      $$('#lbio button', sh).forEach((x) => x.classList.toggle('on', x === b));
+    };
+    sh.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-a]');
+      if (!a) return;
+      const act = a.dataset.a;
+      close();
+      if (act === 'pinset' || act === 'pinchange') pinSetup(() => { if (S.tab === 'settings') renderSettings(); });
+      if (act === 'pinoff' && confirm('Tắt mã PIN trên thiết bị này?')) { ['pinHash', 'pinSalt', 'pinLen', 'bioOn', 'bioCred'].forEach(LS.del); renderSettings(); }
+      if (act === 'locknow') showLock();
+      if (act === 'logout') { LS.del('session'); SS.del(); location.reload(); }
+    });
+  });
 }
 
 function bgSettingsHtml() {
@@ -2555,6 +3164,7 @@ function changePassword() {
 }
 
 function handleBack() {
+  if (S.locked) return true;
   if (rec) { stopRecording(false); return true; }
   if (overlayOpen()) { closeOverlay(); return true; }
   if (S.picker) { S.picker = null; renderPicker(); return true; }
@@ -2566,7 +3176,9 @@ function handleBack() {
 if (AppPlugin) {
   const App = AppPlugin;
   App.addListener('backButton', () => { if (!handleBack()) App.minimizeApp().catch(() => App.exitApp()); });
+  App.addListener('pause', () => LS.set('hiddenAt', Date.now()));
   App.addListener('resume', () => {
+    lockCheck();
     if (S.ready) scheduleSync(50);
     if (BG && !S.demo) BG.getStatus().then((st) => { S.bg = st; if (S.tab === 'settings') renderSettings(); }).catch(() => {});
   });

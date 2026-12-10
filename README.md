@@ -9,7 +9,8 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 **Tin nhắn**
 - Gửi chữ, emoji, đường link, ảnh, ảnh động GIF
 - Bộ sticker có sẵn, emoji cỡ lớn, bộ sưu tập sticker riêng
-- Trả lời, bày tỏ cảm xúc, thu hồi tin nhắn
+- Trả lời, bày tỏ cảm xúc, sửa và thu hồi tin nhắn
+- Bình chọn nhanh ngay trong khung chat, chọn một hoặc chọn nhiều
 - Tin nhắn thoại: nhấn micro để ghi âm, tối đa 5 phút
 - GIF: tìm trên GIPHY, lưu GIF yêu thích, tải GIF từ máy
 - Hơn 1.000 emoji chia theo nhóm, nhớ các emoji dùng gần đây, thả cảm xúc bằng emoji bất kỳ
@@ -22,6 +23,9 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Chi phí dự kiến, số tiền đã chi, hạn chót, ghi chú cho từng nhiệm vụ
 - Tổng hợp chi phí, ngân sách còn lại, cảnh báo khi vượt ngân sách
 - Gõ nhanh `Mua sơn 1.2tr` sẽ tự điền chi phí 1.200.000 ₫
+- Số ngày dự kiến và ngày bắt đầu, chia nhiệm vụ theo phần Chuẩn bị, Ngày 1, Ngày 2…
+- Kéo thả để sắp xếp nhiệm vụ hoặc chuyển sang ngày khác
+- Mục Hôm nay ở đầu trang Dự án, nhắc việc mỗi ngày theo giờ đã chọn
 
 **Story**
 - Mỗi dự án có một mục Story để lưu ảnh và video làm kỷ niệm
@@ -38,10 +42,14 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Khi cá đủ lớn, mèo nhảy lên bắt cá ăn, bể có cá con mới
 - Chỉ số tự giảm theo thời gian, người kia mở ứng dụng sẽ thấy cùng trạng thái
 - Đặt tên cho mèo và cá
+- Chuỗi ngày chăm liên tục, điểm và 12 huy hiệu
+- Đồ trang trí cho mèo, bể cá và căn phòng, mở khoá bằng điểm chăm sóc và số việc đã xong
 
 **Khác**
 - Tên hiển thị của hai người đổi được bất cứ lúc nào trong Cài đặt
 - Giao diện sáng, tối
+- Khoá ứng dụng bằng mã PIN, mở bằng vân tay hoặc khuôn mặt
+- Xem dung lượng kho dữ liệu, video Story lớn được nén trước khi tải lên
 - Tự đồng bộ khoảng 2 giây một lần khi đang mở
 - Lưu tin nhắn và dự án trên máy, mở lại là hiện ngay, chỉ tải phần mới
 - Tin nhắn soạn khi mất mạng được giữ lại và tự gửi khi có mạng

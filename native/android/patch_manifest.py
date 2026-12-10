@@ -11,6 +11,7 @@ perms = [
     'android.permission.RECEIVE_BOOT_COMPLETED',
     'android.permission.WAKE_LOCK',
     'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+    'android.permission.USE_BIOMETRIC',
 ]
 add = ''.join(f'    <uses-permission android:name="{p}" />\n' for p in perms if p not in s)
 s = s.replace('</manifest>', add + '</manifest>')
@@ -27,6 +28,9 @@ comp = '''
             android:name=".BgJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false" />
         <receiver
             android:name=".BootReceiver"
             android:exported="false">
