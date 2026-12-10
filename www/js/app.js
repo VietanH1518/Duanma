@@ -22,7 +22,20 @@ const SS = {
 };
 const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const UIDS = ['u1', 'u2'];
-const BG = isNative && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('BgSync') : null;
+function nativePlugin(name) {
+  const cap = window.Capacitor;
+  if (!isNative || !cap || !cap.nativePromise) return null;
+  if (cap.PluginHeaders && !cap.PluginHeaders.some((h) => h.name === name)) return null;
+  return new Proxy({}, {
+    get: (_, m) => {
+      if (m === 'then' || typeof m !== 'string') return undefined;
+      if (m === 'addListener') return (ev, cb) => cap.addListener(name, ev, cb);
+      return (opts) => cap.nativePromise(name, m, opts || {});
+    },
+  });
+}
+const BG = nativePlugin('BgSync');
+const AppPlugin = nativePlugin('App');
 
 const I = {
   paw: '<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="16.5" rx="5.2" ry="4.3"/><ellipse cx="5.6" cy="11" rx="2.2" ry="2.8"/><ellipse cx="18.4" cy="11" rx="2.2" ry="2.8"/><ellipse cx="9" cy="6.6" rx="2.1" ry="2.8"/><ellipse cx="15" cy="6.6" rx="2.1" ry="2.8"/></svg>',
@@ -48,9 +61,13 @@ const I = {
   play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/></svg>',
 };
 
+const CAT_HEAD = '<svg viewBox="0 0 64 64" class="tcat"><path d="M10 30L13 4l18 14zM54 30L51 4 33 18z" fill="#f4a259"/><path d="M15 24l2-13 9 8zM49 24l-2-13-9 8z" fill="#f7b6b6"/><circle cx="32" cy="36" r="24" fill="#f4a259"/><path d="M27 15l1 6M32 13v7M37 15l-1 6" stroke="#d9822b" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="23" cy="34" rx="3.4" ry="4.6" fill="#2b2b2b"/><ellipse cx="41" cy="34" rx="3.4" ry="4.6" fill="#2b2b2b"/><circle cx="24.2" cy="32.4" r="1.2" fill="#fff"/><circle cx="42.2" cy="32.4" r="1.2" fill="#fff"/><path d="M29 41h6l-3 3.4z" fill="#e88b8b"/><path d="M32 44q-2 4-6 2M32 44q2 4 6 2" fill="none" stroke="#2b2b2b" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="17" cy="43" rx="4" ry="2.4" fill="#ff9f9f" opacity=".6"/><ellipse cx="47" cy="43" rx="4" ry="2.4" fill="#ff9f9f" opacity=".6"/></svg>';
+
 function toast(msg, ms = 2600) {
   const t = $('#toast');
-  t.textContent = msg;
+  if (S.tab === 'pet' && $('#pet-say') && !overlayOpen()) { petSay(msg, ms + 400); return; }
+  t.innerHTML = `${CAT_HEAD}<span class="tbub"></span>`;
+  t.querySelector('.tbub').textContent = msg;
   t.classList.add('show');
   clearTimeout(toast._t);
   toast._t = setTimeout(() => t.classList.remove('show'), ms);
@@ -2115,6 +2132,47 @@ function petAnim(cls, ms) {
   svg['_t' + cls] = setTimeout(() => svg.classList.remove(cls), ms);
 }
 
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const PET_LINES = {
+  feed: ['Ngon quá meo! 😋', 'Măm măm măm…', 'Cảm ơn nha, đói nãy giờ', 'Hạt hôm nay thơm ghê'],
+  pet: ['Rừ rừ… 💕', 'Thích quá meo~', 'Gãi chỗ cằm nữa đi', 'Rừ rừ rừ…'],
+  bath: ['Meo! Ướt hết rồi 😾', 'Lạnh quá trời ơi', 'Thơm tho rồi nè 🫧'],
+  play: ['Bắt được rồi!', 'Chơi nữa đi meo!', 'Cuộn len là của mình 😼'],
+  sleep: ['Chúc ngủ ngon meo… 💤', 'Mình đi ngủ đây'],
+  wake: ['Meo… sáng rồi hả?', 'Ngủ đã quá 😸', 'Ai gọi mình đó?'],
+  fishfeed: ['Ăn nhiều mau lớn nha cá 😼', 'Lớn nhanh lên nào…', 'Nhìn ngon ghê…'],
+  water: ['Nước trong veo luôn', 'Bể sạch đẹp quá'],
+  rename: ['Tên mới hay đó meo'],
+};
+const PET_REMOTE = {
+  feed: 'vừa cho mình ăn đó', pet: 'vừa vuốt ve mình', bath: 'vừa tắm cho mình', play: 'vừa chơi với mình',
+  sleep: 'vừa cho mình đi ngủ', wake: 'vừa đánh thức mình', fishfeed: 'vừa cho cá ăn', water: 'vừa thay nước bể cá', rename: 'vừa đặt tên mới',
+};
+
+function petSay(text, ms = 3200) {
+  const el = $('#pet-say');
+  if (!el) return toast(text, ms);
+  el.textContent = text;
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  clearTimeout(petSay._t);
+  petSay._t = setTimeout(() => el.classList.remove('show'), ms);
+  petSay.until = Date.now() + ms;
+  const need = $('#pet-need');
+  if (need) need.classList.add('hide');
+  setTimeout(() => { if (Date.now() >= (petSay.until || 0) && need) need.classList.remove('hide'); }, ms + 50);
+}
+
+function petGreet(c) {
+  if (c.sleeping) return 'Khò khò… 💤';
+  if (c.hunger < 30) return pick(['Đói quá meo… cho mình ăn với 🍗', 'Bụng kêu ọc ọc rồi nè']);
+  if (c.energy < 25) return pick(['Buồn ngủ quá…', 'Cho mình đi ngủ được không']);
+  if (c.clean < 30) return pick(['Mình cần tắm rồi 🛁', 'Người mình hơi hôi…']);
+  if (c.fun < 30) return pick(['Chán quá, chơi với mình đi 🧶', 'Không ai chơi với mình hết…']);
+  return pick([`Chào ${nameOf(S.me)} meo!`, `${nameOf(S.me)} tới rồi! 😸`, 'Hôm nay vui ghê', 'Meo~']);
+}
+
 function petPlay(a) {
   if (a === 'feed') { petAnim('eating', 2600); petFx('😋', 34, 40); }
   if (a === 'pet') { petAnim('petting', 1400); petFx('❤️', 32, 30, 3); }
@@ -2122,6 +2180,7 @@ function petPlay(a) {
   if (a === 'play') { petAnim('playing', 2400); petFx('✨', 48, 66, 3); }
   if (a === 'sleep') petFx('💤', 40, 24, 2);
   if (a === 'wake') petFx('☀️', 32, 24);
+  if (PET_LINES[a] && !petPlay.silent) setTimeout(() => petSay(pick(PET_LINES[a])), a === 'feed' ? 900 : 300);
   if (a === 'fishfeed') {
     petAnim('fishfeed', 2600);
     const g = $('#p-flakes');
@@ -2139,13 +2198,13 @@ function petAction(a) {
   const d = petNow();
   const c = d.cat, f = d.fish;
   const asleep = c.sleeping && ['feed', 'pet', 'bath', 'play'].includes(a);
-  if (asleep) return toast(`${c.name} đang ngủ`);
-  if (a === 'feed' && c.hunger >= 90) return toast(`${c.name} no rồi`);
-  if (a === 'bath' && c.clean >= 90) return toast(`${c.name} đang sạch sẽ`);
-  if (a === 'play' && c.energy < 15) return toast(`${c.name} mệt rồi`);
-  if (a === 'sleep' && c.energy >= 90) return toast(`${c.name} chưa buồn ngủ`);
-  if (a === 'fishfeed' && f.food > 60) return toast(`${f.name} chưa đói`);
-  if (a === 'water' && f.water >= 90) return toast('Nước còn sạch');
+  if (asleep) return petSay(pick(['Zzz… để mình ngủ thêm chút', 'Khò khò… 💤', 'Ưm… đang mơ thấy cá mà']));
+  if (a === 'feed' && c.hunger >= 90) return petSay(pick(['No căng bụng rồi meo', 'Hết chỗ chứa rồi 🙀', 'Để lát nữa ăn tiếp nha']));
+  if (a === 'bath' && c.clean >= 90) return petSay(pick(['Mình sạch bóng rồi mà 😾', 'Không tắm nữa đâu meo!']));
+  if (a === 'play' && c.energy < 15) return petSay(pick(['Mệt quá, cho mình nghỉ chút', 'Hết pin rồi meo…']));
+  if (a === 'sleep' && c.energy >= 90) return petSay(pick(['Chưa buồn ngủ đâu meo', 'Còn sung sức lắm nè 😼']));
+  if (a === 'fishfeed' && f.food > 60) return petSay(`${f.name} còn no mà, cho nhiều nó đau bụng đó`);
+  if (a === 'water' && f.water >= 90) return petSay('Nước còn trong veo luôn');
   if (navigator.vibrate) navigator.vibrate(12);
   if (a === 'pet') {
     petPlay('pet');
@@ -2220,7 +2279,7 @@ async function petCheckCatch() {
     }, null, `Thú cưng: ${petNow().cat.name} bắt được cá`) || S.pet;
     S.petSha = S.store.files.get('pet.json');
     LS.set('catchSeen', now);
-    toast(`${S.pet.cat.name} đã bắt được ${d.fish.name}`);
+    petSay(pick([`Bắt được ${d.fish.name} rồi! Ngon tuyệt meo 🐟`, 'Măm măm… cá to quá trời 😻', 'Cảm ơn hai bạn đã nuôi cá cho mình nha!']), 4000);
   } catch (e) { console.warn(e); }
   catching = false;
   renderPet();
@@ -2252,7 +2311,7 @@ function renderPet() {
   const c = d.cat, f = d.fish;
   if (!$('#pet-root', view)) {
     view.innerHTML = `<div class="scroll" id="pet-root"><div class="list">
-      <div class="pet-scene card"><div class="pet-stage">${CAT_SVG}<div class="pet-need" id="pet-need"></div><div id="pet-fx"></div></div></div>
+      <div class="pet-scene card"><div class="pet-stage">${CAT_SVG}<div class="pet-need" id="pet-need"></div><div class="pet-say" id="pet-say"></div><div id="pet-fx"></div></div></div>
       <div class="pet-head"><button class="pet-name" id="pet-name"></button><span class="muted" id="pet-mood"></span></div>
       <div class="pet-actions" id="pet-actions">${PET_BTNS.map(([k, e, n]) => `<button class="pact" data-pa="${k}"><span>${e}</span><b>${n}</b></button>`).join('')}</div>
       <div class="card pet-stats" id="pet-stats"></div>
@@ -2265,6 +2324,7 @@ function renderPet() {
       if (e.target.closest('#p-tank') && petNow().fish.food <= 60) return petAction('fishfeed');
       if (e.target.closest('#pet-name')) return petRename();
     };
+    setTimeout(() => petSay(petGreet(petNow().cat)), 500);
   }
   const svg = $('#pet-svg');
   svg.classList.toggle('sleeping', !!c.sleeping);
@@ -2289,11 +2349,15 @@ function renderPet() {
     ? log.map((l) => `<div class="plog"><span>${l.by === 'cat' ? `${esc(c.name)} ${PET_ACT[l.a]}` : `${esc(nameOf(l.by))} ${PET_ACT[l.a] || ''}`}</span><small>${dayLabel(l.ts) === 'Hôm nay' ? hhmm(l.ts) : `${dayLabel(l.ts)} ${hhmm(l.ts)}`}</small></div>`).join('')
     : '<div class="plog muted">Chưa có hoạt động</div>';
   const fresh = (d.log || []).filter((l) => l.ts > (S._petSeen || 0) && l.by !== S.me && l.by !== 'cat' && Date.now() - l.ts < 120000);
-  if (S._petSeen && fresh.length) petPlay(fresh[fresh.length - 1].a);
+  if (S._petSeen && fresh.length) {
+    const last = fresh[fresh.length - 1];
+    petPlay.silent = true; petPlay(last.a); petPlay.silent = false;
+    setTimeout(() => petSay(`${nameOf(last.by)} ${PET_REMOTE[last.a] || ''}`), 400);
+  }
   S._petSeen = Math.max(S._petSeen || 0, ...(d.log || []).map((l) => l.ts), Date.now() - 1);
   if (d.lastCatch && d.lastCatch.ts > (LS.get('catchSeen', 0) || 0) && !catching) {
     LS.set('catchSeen', d.lastCatch.ts);
-    if (d.lastCatch.by !== S.me && Date.now() - d.lastCatch.ts < 7 * 86400000) { petPlay('catch'); toast(`${c.name} đã bắt được cá`); }
+    if (d.lastCatch.by !== S.me && Date.now() - d.lastCatch.ts < 7 * 86400000) { petPlay('catch'); setTimeout(() => petSay(`Lúc nãy mình bắt được cá đó, ngon lắm 😻`, 4000), 2600); }
   }
   setTimeout(petCheckCatch, 600);
 }
@@ -2392,7 +2456,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng</div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.6</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.7</p>
   </div></div>`;
   const bgm = $('#bgmode');
   if (bgm) bgm.onclick = async (e) => {
@@ -2475,9 +2539,9 @@ function handleBack() {
   if (S.tab !== 'chat' && S.ready) { switchTab('chat'); return true; }
   return false;
 }
-if (isNative && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
-  const App = window.Capacitor.Plugins.App;
-  App.addListener('backButton', () => { if (!handleBack()) App.minimizeApp ? App.minimizeApp() : App.exitApp(); });
+if (AppPlugin) {
+  const App = AppPlugin;
+  App.addListener('backButton', () => { if (!handleBack()) App.minimizeApp().catch(() => App.exitApp()); });
   App.addListener('resume', () => {
     if (S.ready) scheduleSync(50);
     if (BG && !S.demo) BG.getStatus().then((st) => { S.bg = st; if (S.tab === 'settings') renderSettings(); }).catch(() => {});
