@@ -1,6 +1,6 @@
 import { encryptConfig, decryptConfig, isConfigCode, bytesToB64 } from './crypto.js';
 import { GitHubStore, DemoStore } from './store.js';
-import { BUILTIN, EMOJI_STICKERS, EMOJIS, builtinUrl } from './stickers.js';
+import { BUILTIN, EMOJI_STICKERS, EMOJI_CATS, builtinUrl } from './stickers.js';
 import { idbGet, idbSet, idbClear } from './cache.js';
 
 const APP = 'Duanma';
@@ -21,8 +21,13 @@ const SS = {
 };
 const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const UIDS = ['u1', 'u2'];
+const BG = isNative && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('BgSync') : null;
 
 const I = {
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  playf: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.4-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   logo: '<svg viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f6bff"/><stop offset="1" stop-color="#14b8a6"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#lg)"/><svg x="5" y="5" width="54" height="54" viewBox="12 12 76 76"><rect x="20" y="14" width="60" height="72" rx="10" fill="#ffffff"/><rect x="26" y="21" width="48" height="20" rx="4" fill="#0f3d5e"/><text x="70" y="36.5" text-anchor="end" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="12" fill="#7dd3fc">123</text><rect x="25" y="48" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="38" y="48" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="51" y="48" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="64" y="48" width="10" height="8" rx="2.2" fill="#ff9f1c"/><rect x="25" y="59" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="38" y="59" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="51" y="59" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="64" y="59" width="10" height="8" rx="2.2" fill="#ff9f1c"/><rect x="25" y="70" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="38" y="70" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="51" y="70" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="64" y="70" width="10" height="8" rx="2.2" fill="#ff9f1c"/><rect x="25" y="81" width="50" height="1" fill="none"/></svg></svg>',
   chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg>',
@@ -119,7 +124,8 @@ const S = {
   reads: {}, readShas: {}, membersSha: null, msgFile: new Map(),
   openProject: null, filter: 'all', projView: 'tasks',
   stories: {}, storyShas: {}, storyQ: new Map(),
-  replyTo: null, picker: null, pickerTab: 'builtin',
+  replyTo: null, picker: null, pickerTab: 'emoji',
+  gifs: [], gifSha: null, prefs: {}, prefsSha: null, gifRes: null, gifErr: '', gifSaved: false,
   online: true, lastSync: 0, syncing: false, ready: false,
   notifiedTs: 0,
 };
@@ -343,6 +349,7 @@ function saveCache() {
       members: S.members, membersSha: S.membersSha,
       reads: S.reads, readShas: S.readShas,
       stories: S.stories, storyShas: S.storyShas,
+      gifs: S.gifs, gifSha: S.gifSha, prefs: S.prefs, prefsSha: S.prefsSha,
       pending,
     });
   }, 600);
@@ -360,6 +367,7 @@ async function restoreCache() {
   S.members = c.members || {}; S.membersSha = c.membersSha;
   S.reads = c.reads || {}; S.readShas = c.readShas || {};
   S.stories = c.stories || {}; S.storyShas = c.storyShas || {};
+  S.gifs = c.gifs || []; S.gifSha = c.gifSha; S.prefs = c.prefs || {}; S.prefsSha = c.prefsSha;
   for (const p of c.pending || []) {
     const q = { ...p, status: 'sending' };
     if (q.upload && !q.upload.done) q.localUrl = `data:${q.upload.mime};base64,${q.upload.b64}`;
@@ -369,6 +377,7 @@ async function restoreCache() {
   for (const [path, arr] of S.days) blobs.push([S.dayShas.get(path), arr]);
   blobs.push([S.projSha, S.projects], [S.stickSha, S.stickers], [S.membersSha, S.members]);
   for (const pid of Object.keys(S.stories)) blobs.push([S.storyShas[pid], S.stories[pid]]);
+  blobs.push([S.gifSha, S.gifs], [S.prefsSha, S.prefs]);
   S.store.seed(c.store, blobs);
   S.lastSync = c.at;
   return true;
@@ -394,6 +403,10 @@ async function afterUnlock() {
     await sync(true);
     if (S.pending.size) flushOutbox();
     if (S.storyQ.size) flushStories();
+    if (BG && !S.demo) {
+      await bgConfigure();
+      if (!LS.get('bgAsked') && LS.get('bgMode', 'saver') !== 'off') { LS.set('bgAsked', 1); BG.requestNotifications().catch(() => {}); }
+    }
     if (S.demo && !S.store.has('projects.json')) await seedDemo();
   } catch (e) {
     handleSyncError(e);
@@ -402,6 +415,36 @@ async function afterUnlock() {
   renderAll();
   scrollChatBottom();
   scheduleSync();
+}
+
+function maxSeenTs() {
+  let mx = 0;
+  for (const arr of S.days.values()) for (const m of arr) if (m.ts > mx) mx = m.ts;
+  return mx || Date.now();
+}
+
+async function bgConfigure(mode) {
+  if (!BG || S.demo || !S.cfg || !S.store) return null;
+  if (mode) LS.set('bgMode', mode);
+  mode = LS.get('bgMode', 'saver');
+  S._bgNames = nameOf(S.me) + '|' + nameOf(S.other);
+  try {
+    S.bg = await BG.configure({
+      mode, owner: S.cfg.owner, repo: S.cfg.repo, branch: S.store.branch || 'main', token: S.cfg.token,
+      me: S.me, other: S.other, meName: nameOf(S.me), otherName: nameOf(S.other),
+      head: S.store.head || '', ts: String(maxSeenTs()),
+    });
+  } catch (e) { console.warn(e); }
+  return S.bg;
+}
+
+let bgHead = null;
+function bgSetHead() {
+  if (!BG || S.demo || !S.store || !S.store.head) return;
+  if (S._bgNames && S._bgNames !== nameOf(S.me) + '|' + nameOf(S.other)) bgConfigure();
+  if (S.store.head === bgHead) return;
+  bgHead = S.store.head;
+  BG.setHead({ head: bgHead, ts: String(maxSeenTs()) }).catch(() => {});
 }
 
 async function seedDemo() {
@@ -485,6 +528,8 @@ async function sync(force = false) {
       if (sha && sha !== S.readShas[u]) jobs.push(st.readJson(path, {}).then((d) => { S.reads[u] = d.lastRead || 0; S.readShas[u] = sha; }));
     }
     watch('members.json', 'membersSha', {}, (d) => { S.members = d; });
+    watch('gifs.json', 'gifSha', [], (d) => { S.gifs = d; });
+    watch('prefs.json', 'prefsSha', {}, (d) => { S.prefs = d; });
     const storyIds = new Set(Object.values(S.stories).flat().map((x) => x.id));
     const seenP = new Set();
     for (const p of st.list('stories/')) {
@@ -510,13 +555,14 @@ async function sync(force = false) {
       notifyIncoming(fresh[fresh.length - 1]);
     }
     if (S.ready) renderAll();
+    bgSetHead();
   } finally {
     S.syncing = false;
   }
 }
 
 function notifyIncoming(m) {
-  const body = m.type === 'text' ? m.text : m.type === 'image' ? '📷 Đã gửi một ảnh' : 'Đã gửi một sticker';
+  const body = m.type === 'text' ? m.text : m.type === 'image' ? '📷 Đã gửi một ảnh' : m.type === 'audio' ? '🎤 Đã gửi một tin nhắn thoại' : m.type === 'gif' ? 'Đã gửi một GIF' : 'Đã gửi một sticker';
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
     try { new Notification(nameOf(m.from), { body, icon: 'icons/icon-192.png', tag: 'duanma' }); } catch {}
   } else if (!document.hidden && S.tab !== 'chat') {
@@ -608,6 +654,8 @@ function renderShell() {
 }
 
 function switchTab(tab) {
+  if (rec) stopRecording(false);
+  stopAudio();
   if (S.tab === tab && tab === 'projects' && S.openProject) S.openProject = null;
   S.tab = tab;
   S.picker = null;
@@ -672,6 +720,12 @@ function renderChat() {
           <button class="icon-btn" id="btn-stk" title="Sticker và emoji">${I.smile}</button>
           <textarea id="txt" rows="1" placeholder="Nhắn tin..." enterkeyhint="send"></textarea>
           <button class="send-btn" id="btn-send">${I.send}</button>
+          <button class="send-btn mic" id="btn-mic" title="Ghi âm">${I.mic}</button>
+        </div>
+        <div class="recbar">
+          <button class="icon-btn" id="rec-x" title="Huỷ">${I.trash}</button>
+          <div class="rec-info"><span class="rec-dot"></span><span id="rec-t">0:00</span><div class="rec-lv" id="rec-lv"></div></div>
+          <button class="send-btn" id="rec-send" title="Gửi">${I.send}</button>
         </div>
         <div id="picker"></div>
       </div>`;
@@ -700,6 +754,7 @@ function renderChat() {
   }
   list.innerHTML = html;
   hydrateImages(list);
+  if (player.id) paintAudio(player.id);
   const older = $('#older');
   if (older) older.onclick = loadOlder;
 
@@ -721,6 +776,16 @@ function renderMsg(m, mine, cont, seen, last) {
       ? `<img class="msg-img" src="${p.localUrl}" style="${ratio}" data-view="${p.localUrl}">`
       : `<img class="msg-img loading" data-path="${esc(m.img.path)}" style="${ratio}" alt="ảnh">`;
     if (m.text) inner += `<div class="bubble" style="margin-top:3px">${linkify(m.text)}</div>`;
+  } else if (m.type === 'audio') {
+    const a = m.audio || {};
+    const w = a.wave && a.wave.length ? a.wave : Array(40).fill(3);
+    inner = `<div class="bubble voice"><button class="vplay" data-play="${m.id}" aria-label="Phát">${I.playf}${I.pause}</button><div class="vwave" data-seek="${m.id}">${w.map((v) => `<i style="height:${18 + Math.min(9, v) * 9}%"></i>`).join('')}</div><span class="vtime">${fmtDur(a.dur)}</span></div>`;
+  } else if (m.type === 'gif') {
+    const g = m.gif || {};
+    const ratio = g.w ? `aspect-ratio:${g.w}/${g.h};` : '';
+    inner = g.url && /^https:\/\//.test(g.url)
+      ? `<img class="msg-img msg-gif" src="${esc(g.url)}" style="${ratio}" data-view="${esc(g.url)}" alt="GIF">`
+      : `<img class="msg-img msg-gif loading" data-path="${esc(g.path || '')}" style="${ratio}" alt="GIF">`;
   } else if (m.type === 'sticker') {
     const s = m.sticker || '';
     if (s.startsWith('b:')) inner = `<img class="msg-sticker" src="${builtinUrl(s.slice(2))}" alt="sticker">`;
@@ -746,7 +811,7 @@ function renderMsg(m, mine, cont, seen, last) {
   return `<div class="${cls}" data-mid="${m.id}">${quote}${inner}${reacts}${meta}</div>`;
 }
 
-const msgPreview = (m) => (m.deleted ? 'Đã thu hồi' : m.type === 'image' ? '📷 Ảnh' : m.type === 'sticker' ? 'Sticker' : (m.text || '').slice(0, 80));
+const msgPreview = (m) => (m.deleted ? 'Đã thu hồi' : m.type === 'image' ? '📷 Ảnh' : m.type === 'sticker' ? 'Sticker' : m.type === 'audio' ? '🎤 Tin nhắn thoại' : m.type === 'gif' ? 'GIF' : (m.text || '').slice(0, 80));
 
 async function loadOlder() {
   const unloaded = S.allDays.filter((k) => !S.loadedDays.has(k));
@@ -764,8 +829,12 @@ function scrollChatBottom() {
 function bindComposer() {
   const txt = $('#txt');
   const coarse = () => matchMedia('(pointer: coarse)').matches;
-  const grow = () => { txt.style.height = 'auto'; txt.style.height = Math.min(txt.scrollHeight, 140) + 'px'; };
+  const comp = $('.composer');
+  const grow = () => { txt.style.height = 'auto'; txt.style.height = Math.min(txt.scrollHeight, 140) + 'px'; comp.classList.toggle('has-text', !!txt.value.trim()); };
   txt.addEventListener('input', grow);
+  $('#btn-mic').onclick = () => startRecording();
+  $('#rec-x').onclick = () => stopRecording(false);
+  $('#rec-send').onclick = () => stopRecording(true);
   txt.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !coarse()) { e.preventDefault(); doSend(); }
   });
@@ -785,6 +854,10 @@ function bindComposer() {
 
   const list = $('#msgs');
   list.addEventListener('click', (e) => {
+    const pl = e.target.closest('[data-play]');
+    if (pl) return toggleAudio(pl.dataset.play);
+    const sk = e.target.closest('[data-seek]');
+    if (sk) { const r = sk.getBoundingClientRect(); return toggleAudio(sk.dataset.seek, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))); }
     const v = e.target.closest('[data-view]');
     if (v) return openViewer(v.dataset.view);
     const r = e.target.closest('[data-retry]');
@@ -843,9 +916,10 @@ async function flushOutbox() {
       for (const p of batch) {
         if (!p.upload || p.upload.done) continue;
         try {
-          await S.store.putBinary(p.img.path, p.upload.b64, `${nameOf(S.me)}: ảnh`, p.upload.mime);
+          const upath = p.upload.path || p.img.path;
+          await S.store.putBinary(upath, p.upload.b64, `${nameOf(S.me)}: ${p.type === 'audio' ? 'ghi âm' : 'ảnh'}`, p.upload.mime);
           p.upload.done = true;
-          if (p.localUrl) imgUrlCache.set(p.img.path, p.localUrl);
+          if (p.localUrl) imgUrlCache.set(upath, p.localUrl);
         } catch (e) { p.status = 'error'; failed = e; }
       }
       const groups = new Map();
@@ -934,19 +1008,27 @@ function messageMenu(id) {
   const R = ['👍', '❤️', '😂', '😮', '😢', '✅'];
   const my = m.reactions && m.reactions[S.me];
   openSheet(`
-    <div class="react-row">${R.map((r) => `<button data-r="${r}" class="${my === r ? 'on' : ''}">${r}</button>`).join('')}</div>
+    <div class="react-row">${R.map((r) => `<button data-r="${r}" class="${my === r ? 'on' : ''}">${r}</button>`).join('')}${my && !R.includes(my) ? `<button data-r="${my}" class="on">${my}</button>` : ''}<button class="more" data-rmore="1" aria-label="Thêm cảm xúc">${I.plus}</button></div>
+    <div class="react-all hidden"><div class="picker-grid emoji">${emojiGridHtml('data-r')}</div></div>
     <div class="menu-list card" style="padding:0 12px">
       <button data-a="reply">Trả lời</button>
       ${m.type === 'text' ? '<button data-a="copy">Sao chép</button>' : ''}
       ${m.type === 'image' ? '<button data-a="view">Xem ảnh</button>' : ''}
+      ${m.type === 'gif' ? '<button data-a="savegif">Lưu vào GIF đã lưu</button>' : ''}
       ${mine ? '<button data-a="del" class="danger">Thu hồi</button>' : ''}
     </div>
     <div style="text-align:center;margin-top:8px" class="muted">${dayLabel(m.ts)} lúc ${hhmm(m.ts)}</div>
   `, (sheet, close) => {
     sheet.onclick = async (e) => {
+      if (e.target.closest('[data-rmore]')) {
+        sheet.querySelector('.react-all').classList.remove('hidden');
+        sheet.querySelector('.menu-list').classList.add('hidden');
+        return;
+      }
       const r = e.target.closest('[data-r]');
       if (r) {
         close();
+        if (!R.includes(r.dataset.r)) pushRecentEmo(r.dataset.r);
         return react(id, r.dataset.r);
       }
       const a = e.target.closest('[data-a]');
@@ -954,8 +1036,286 @@ function messageMenu(id) {
       close();
       if (a.dataset.a === 'reply') setReply(id);
       if (a.dataset.a === 'copy') copyText(m.text);
+      if (a.dataset.a === 'savegif') saveGif({ url: m.gif.url, path: m.gif.path, w: m.gif.w, h: m.gif.h });
       if (a.dataset.a === 'view') { const url = await getImageUrl(m.img.path); openViewer(url); }
       if (a.dataset.a === 'del' && confirm('Thu hồi tin nhắn này?')) updateMessage(id, (t) => { t.deleted = true; delete t.text; delete t.reactions; }, `${nameOf(S.me)} thu hồi tin nhắn`);
+    };
+  });
+}
+
+const REC_MAX = 300;
+let rec = null;
+const player = { audio: null, id: null };
+
+async function startRecording() {
+  if (rec) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return toast('Thiết bị này chưa hỗ trợ ghi âm');
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch { return toast('Chưa được cấp quyền dùng micro'); }
+  const types = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
+  const mimeType = types.find((t) => MediaRecorder.isTypeSupported(t));
+  let mr;
+  try { mr = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 64000 } : undefined); }
+  catch { mr = new MediaRecorder(stream); }
+  const chunks = [];
+  mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  let ac = null, an = null;
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    an = ac.createAnalyser();
+    an.fftSize = 512;
+    ac.createMediaStreamSource(stream).connect(an);
+  } catch {}
+  const buf = new Uint8Array(512);
+  rec = { mr, stream, ac, chunks, levels: [], t0: Date.now() };
+  mr.start(250);
+  if (navigator.vibrate) navigator.vibrate(20);
+  paintRecBar();
+  rec.timer = setInterval(() => {
+    let lvl = 0.3;
+    if (an) {
+      an.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (const v of buf) { const x = (v - 128) / 128; sum += x * x; }
+      lvl = Math.min(1, Math.sqrt(sum / buf.length) * 5);
+    }
+    rec.levels.push(lvl);
+    paintRecBar();
+    if ((Date.now() - rec.t0) / 1000 >= REC_MAX) stopRecording(true);
+  }, 100);
+}
+
+function stopRecording(send) {
+  if (!rec) return;
+  const r = rec;
+  rec = null;
+  clearInterval(r.timer);
+  const dur = (Date.now() - r.t0) / 1000;
+  r.mr.onstop = async () => {
+    r.stream.getTracks().forEach((t) => t.stop());
+    if (r.ac) r.ac.close().catch(() => {});
+    if (!send) return;
+    if (dur < 1) return toast('Tin nhắn thoại quá ngắn');
+    const mime = (r.mr.mimeType || (r.chunks[0] && r.chunks[0].type) || 'audio/webm').split(';')[0];
+    const blob = new Blob(r.chunks, { type: mime });
+    const ext = mime.includes('mp4') || mime.includes('aac') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
+    const N = 40, L = r.levels, wave = [];
+    for (let i = 0; i < N; i++) {
+      const a = Math.floor((i * L.length) / N), b = Math.max(a + 1, Math.floor(((i + 1) * L.length) / N));
+      const seg = L.slice(a, b);
+      wave.push(Math.round(Math.min(1, seg.length ? Math.max(...seg) : 0) * 9));
+    }
+    const d = new Date();
+    const path = `audio/${d.getFullYear()}/${pad(d.getMonth() + 1)}/${uid()}.${ext}`;
+    const b64 = await blobToB64(blob);
+    sendMessage({ type: 'audio', audio: { path, mime, dur: Math.round(dur * 10) / 10, wave } }, { localUrl: URL.createObjectURL(blob), upload: { b64, mime, path } });
+  };
+  try { r.mr.requestData(); } catch {}
+  r.mr.stop();
+  paintRecBar();
+}
+
+function paintRecBar() {
+  const wrap = $('#composer-wrap');
+  if (!wrap) return;
+  wrap.classList.toggle('recording', !!rec);
+  if (!rec) return;
+  const s = Math.floor((Date.now() - rec.t0) / 1000);
+  $('#rec-t').textContent = `${Math.floor(s / 60)}:${pad(s % 60)}`;
+  const lv = rec.levels.slice(-48);
+  $('#rec-lv').innerHTML = lv.map((v) => `<i style="height:${Math.max(8, v * 100)}%"></i>`).join('');
+}
+
+function paintAudio(id) {
+  const el = document.querySelector(`[data-mid="${id}"] .voice`);
+  if (!el) return;
+  const m = S._msgIndex && S._msgIndex.get(id);
+  const a = player.id === id ? player.audio : null;
+  const dur = (a && isFinite(a.duration) && a.duration) || (m && m.audio && m.audio.dur) || 1;
+  const pos = a ? a.currentTime : 0;
+  const frac = Math.min(1, pos / dur);
+  const bars = el.querySelectorAll('.vwave i');
+  bars.forEach((b, i) => b.classList.toggle('on', a && i < frac * bars.length));
+  el.classList.toggle('playing', !!(a && !a.paused));
+  el.querySelector('.vtime').textContent = fmtDur(a && pos > 0 ? pos : dur);
+}
+
+function stopAudio() {
+  if (!player.audio) return;
+  const id = player.id;
+  player.audio.pause();
+  player.audio = null;
+  player.id = null;
+  paintAudio(id);
+}
+
+async function toggleAudio(id, seekFrac) {
+  const m = S._msgIndex && S._msgIndex.get(id);
+  if (!m || !m.audio) return;
+  if (player.id === id && player.audio) {
+    const a = player.audio;
+    if (seekFrac != null) { if (isFinite(a.duration)) a.currentTime = seekFrac * a.duration; else a.currentTime = seekFrac * (m.audio.dur || 0); if (a.paused) a.play(); }
+    else if (a.paused) a.play(); else a.pause();
+    return;
+  }
+  stopAudio();
+  const el = document.querySelector(`[data-mid="${id}"] .voice`);
+  if (el) el.classList.add('busy');
+  let url;
+  try {
+    const p = S.pending.get(id);
+    url = p && p.localUrl ? p.localUrl : await getImageUrl(m.audio.path, m.audio.mime);
+  } catch (e) {
+    toast('Không tải được tin nhắn thoại');
+    if (el) el.classList.remove('busy');
+    return;
+  }
+  const a = new Audio(url);
+  player.audio = a;
+  player.id = id;
+  a.ontimeupdate = () => paintAudio(id);
+  a.onplay = a.onpause = () => paintAudio(id);
+  a.onended = () => { if (player.id === id) { player.audio = null; player.id = null; } paintAudio(id); };
+  a.onloadedmetadata = () => { if (seekFrac != null && isFinite(a.duration)) a.currentTime = seekFrac * a.duration; };
+  try { await a.play(); } catch { toast('Thiết bị không phát được tin nhắn thoại này'); }
+  const el2 = document.querySelector(`[data-mid="${id}"] .voice`);
+  if (el2) el2.classList.remove('busy');
+}
+
+const recentEmo = () => LS.get('recentEmo', []);
+function pushRecentEmo(e) { LS.set('recentEmo', [e, ...recentEmo().filter((x) => x !== e)].slice(0, 32)); }
+
+function emojiGridHtml(attr = 'data-emo') {
+  const rec2 = recentEmo();
+  const secs = (rec2.length ? [{ id: 'recent', name: 'Gần đây', list: rec2 }] : []).concat(EMOJI_CATS);
+  return secs.map((c) => `<div class="emo-sec" data-sec="${c.id}">${esc(c.name)}</div>${c.list.map((e) => `<button ${attr}="${e}">${e}</button>`).join('')}`).join('');
+}
+function emojiCatBar() {
+  const rec2 = recentEmo();
+  return `<div class="emo-cats">${rec2.length ? '<button data-cat="recent">🕘</button>' : ''}${EMOJI_CATS.map((c) => `<button data-cat="${c.id}" title="${esc(c.name)}">${c.icon}</button>`).join('')}</div>`;
+}
+function scrollToCat(grid, id) {
+  const sec = grid.querySelector(`[data-sec="${id}"]`);
+  if (sec) grid.scrollTop = sec.offsetTop - grid.offsetTop - 4;
+}
+
+let gifSeq = 0, gifTimer = null;
+const gifCache = new Map();
+async function searchGif(q) {
+  const key = S.prefs.giphyKey;
+  if (!key) return;
+  q = (q || '').trim();
+  if (gifCache.has(q)) { S.gifRes = gifCache.get(q); S.gifErr = ''; return paintGifGrid(); }
+  const seq = ++gifSeq;
+  S.gifRes = null;
+  paintGifGrid();
+  const base = 'https://api.giphy.com/v1/gifs/';
+  const url = q
+    ? `${base}search?api_key=${encodeURIComponent(key)}&q=${encodeURIComponent(q)}&limit=36&rating=pg-13&lang=vi`
+    : `${base}trending?api_key=${encodeURIComponent(key)}&limit=36&rating=pg-13`;
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'Khoá GIPHY không dùng được' : r.status === 429 ? 'Đã dùng hết lượt tìm GIF trong giờ này' : `GIPHY lỗi ${r.status}`);
+    const j = await r.json();
+    if (seq !== gifSeq) return;
+    const res = (j.data || []).map((d) => {
+      const im = d.images || {};
+      const sm = im.fixed_width_small || im.fixed_width || {};
+      const big = im.downsized || im.fixed_width || im.original || {};
+      return { id: d.id, prev: sm.url, url: big.url, w: +big.width || 200, h: +big.height || 200 };
+    }).filter((x) => x.url && x.prev && /^https:\/\//.test(x.url));
+    gifCache.set(q, res);
+    S.gifRes = res;
+    S.gifErr = '';
+  } catch (e) {
+    if (seq !== gifSeq) return;
+    S.gifRes = [];
+    S.gifErr = e.message === 'Failed to fetch' ? 'Không có kết nối mạng' : e.message;
+  }
+  paintGifGrid();
+}
+
+function gifGridHtml() {
+  const key = S.prefs.giphyKey;
+  const saved = '<button class="add" id="add-gif" title="Thêm GIF từ máy">＋</button>' +
+    S.gifs.map((g) => `<button data-gs="${g.id}"><img ${g.url ? `src="${esc(g.url)}" loading="lazy"` : `data-path="${esc(g.path)}"`} alt=""></button>`).join('');
+  if (!key) return saved + '<div class="gif-hint">Muốn tìm GIF trên mạng, thêm khoá GIPHY trong Cài đặt.</div>';
+  if (S.gifSaved) return saved + (S.gifs.length ? '' : '<div class="gif-hint">Nhấn giữ một GIF trong kết quả tìm kiếm để lưu vào đây.</div>');
+  if (S.gifRes == null) return '<div class="gif-hint">Đang tải…</div>';
+  if (S.gifErr) return `<div class="gif-hint">${esc(S.gifErr)}</div>`;
+  if (!S.gifRes.length) return '<div class="gif-hint">Không tìm thấy GIF nào</div>';
+  return S.gifRes.map((g, i) => `<button data-gr="${i}"><img src="${esc(g.prev)}" loading="lazy" alt=""></button>`).join('') + '<div class="gif-hint giphy">Nguồn GIPHY</div>';
+}
+function paintGifGrid() {
+  const g = $('#picker .picker-grid.gif');
+  if (!g) return;
+  g.innerHTML = gifGridHtml();
+  hydrateImages(g);
+}
+
+async function saveGif(g) {
+  if (S.gifs.some((x) => (g.url && x.url === g.url) || (g.path && x.path === g.path))) return toast('GIF này đã có trong mục đã lưu');
+  const item = { id: uid(), ...g, by: S.me, ts: Date.now() };
+  S.gifs = [...S.gifs, item];
+  try {
+    S.gifs = await S.store.update('gifs.json', (a) => { a.push(item); return a; }, [], `${nameOf(S.me)} lưu GIF`);
+    S.gifSha = S.store.files.get('gifs.json');
+    toast('Đã lưu GIF');
+  } catch (e) { toast('Lỗi: ' + e.message); }
+}
+
+async function removeGif(id) {
+  S.gifs = S.gifs.filter((x) => x.id !== id);
+  paintGifGrid();
+  try {
+    S.gifs = await S.store.update('gifs.json', (a) => a.filter((x) => x.id !== id), [], `${nameOf(S.me)} xoá GIF`);
+    S.gifSha = S.store.files.get('gifs.json');
+  } catch (e) { toast('Lỗi: ' + e.message); }
+  paintGifGrid();
+}
+
+async function addGifFromDevice(f) {
+  if (!f) return;
+  if (f.type !== 'image/gif') return toast('Chọn một tệp GIF');
+  if (f.size > 8 * 1024 * 1024) return toast('GIF tối đa 8 MB');
+  try {
+    toast('Đang tải GIF lên…');
+    const url = URL.createObjectURL(f);
+    const [w, h] = await new Promise((res) => { const im = new Image(); im.onload = () => res([im.naturalWidth, im.naturalHeight]); im.onerror = () => res([240, 240]); im.src = url; });
+    const path = `gifs/${uid()}.gif`;
+    await S.store.putBinary(path, await blobToB64(f), `${nameOf(S.me)} thêm GIF`, 'image/gif');
+    cacheMedia(path, f);
+    await saveGif({ path, w, h });
+    paintGifGrid();
+  } catch (e) { toast('Lỗi: ' + e.message); }
+}
+
+function giphyForm() {
+  openSheet(`<h3>GIF trên mạng</h3>
+    <p class="muted">Ứng dụng dùng GIPHY để tìm GIF. Cần một khoá miễn phí, dùng chung cho cả hai người.</p>
+    <ol class="muted steps"><li>Vào developers.giphy.com, đăng nhập hoặc tạo tài khoản</li><li>Chọn Create an API Key, chọn loại API, đặt tên tuỳ ý</li><li>Sao chép khoá và dán vào ô bên dưới</li></ol>
+    <label class="field"><span>Khoá GIPHY</span><input class="input" id="gk" autocapitalize="off" autocomplete="off" value="${esc(S.prefs.giphyKey || '')}"></label>
+    <div class="err" id="err"></div>
+    <div class="actions"><button class="btn ghost" id="cancel">Huỷ</button><button class="btn" id="save">Lưu</button></div>`, (sh, close) => {
+    $('#cancel', sh).onclick = close;
+    $('#save', sh).onclick = async () => {
+      const k = $('#gk', sh).value.trim();
+      if (k) {
+        try {
+          const r = await fetch(`https://api.giphy.com/v1/gifs/trending?api_key=${encodeURIComponent(k)}&limit=1`);
+          if (!r.ok) return ($('#err', sh).textContent = 'Khoá không dùng được');
+        } catch { return ($('#err', sh).textContent = 'Không kiểm tra được khoá, hãy thử lại khi có mạng'); }
+      }
+      try {
+        S.prefs = await S.store.update('prefs.json', (p) => { if (k) p.giphyKey = k; else delete p.giphyKey; return p; }, {}, `${nameOf(S.me)} cập nhật cài đặt`);
+        S.prefsSha = S.store.files.get('prefs.json');
+        gifCache.clear();
+        S.gifRes = null;
+        close();
+        toast(k ? 'Đã lưu khoá GIPHY' : 'Đã xoá khoá GIPHY');
+        renderAll();
+      } catch (e) { $('#err', sh).textContent = e.message; }
     };
   });
 }
@@ -963,30 +1323,68 @@ function messageMenu(id) {
 function renderPicker() {
   const el = $('#picker');
   if (!el) return;
-  if (!S.picker) { el.innerHTML = ''; return; }
-  const tabs = [['builtin', 'Sticker'], ['emojistk', 'Emoji lớn'], ['custom', 'Bộ sưu tập'], ['emoji', 'Emoji']];
-  let grid = '', cls = '';
+  if (!S.picker) { el.innerHTML = ''; el._sig = ''; return; }
+  const tabs = [['emoji', 'Emoji'], ['builtin', 'Sticker'], ['gif', 'GIF'], ['emojistk', 'Emoji lớn'], ['custom', 'Bộ sưu tập']];
+  let grid = '', cls = '', head = '';
   if (S.pickerTab === 'builtin') grid = BUILTIN.map((s) => `<button data-stk="b:${s.id}" title="${esc(s.name)}"><img src="${builtinUrl(s.id)}" alt="${esc(s.name)}"></button>`).join('');
   else if (S.pickerTab === 'emojistk') grid = EMOJI_STICKERS.map((e) => `<button data-stk="e:${e}">${e}</button>`).join('');
   else if (S.pickerTab === 'custom') {
     grid = '<button class="add" id="add-stk" title="Thêm sticker">＋</button>' +
       S.stickers.map((s) => `<button data-stk="c:${esc(s.path)}" data-cid="${s.id}"><img data-path="${esc(s.path)}" alt=""></button>`).join('');
-  } else { cls = 'emoji'; grid = EMOJIS.map((e) => `<button data-emo="${e}">${e}</button>`).join(''); }
+  } else if (S.pickerTab === 'gif') {
+    cls = 'gif';
+    const key = S.prefs.giphyKey;
+    if (key) {
+      head = `<div class="gif-top"><input class="input" id="gif-q" placeholder="Tìm GIF" autocomplete="off" enterkeyhint="search" value="${esc(S.gifQ || '')}"><button class="chip-btn ${S.gifSaved ? 'on' : ''}" id="gif-saved">Đã lưu</button></div>`;
+      if (S.gifRes == null && !S.gifSaved) setTimeout(() => searchGif(S.gifQ), 0);
+    }
+    grid = gifGridHtml();
+  } else { cls = 'emoji'; head = emojiCatBar(); grid = emojiGridHtml(); }
+  const sig = [S.pickerTab, head.length, grid].join('|');
+  if (el._sig === sig) return;
+  if (document.activeElement && document.activeElement.id === 'gif-q' && el._sig && el._sig.startsWith('gif|')) return;
+  const oldGrid = $('.picker-grid', el);
+  const keep = oldGrid && el._tab === S.pickerTab ? oldGrid.scrollTop : 0;
+  el._sig = sig;
+  el._tab = S.pickerTab;
   el.innerHTML = `<div class="picker">
     <div class="picker-tabs">${tabs.map(([k, n]) => `<button data-pt="${k}" class="${S.pickerTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-    <div class="picker-grid ${cls}">${grid}</div>
+    ${head}<div class="picker-grid ${cls}">${grid}</div>
   </div>`;
+  if (keep) $('.picker-grid', el).scrollTop = keep;
   hydrateImages(el);
+  const q = $('#gif-q', el);
+  if (q) {
+    q.oninput = () => { S.gifQ = q.value; clearTimeout(gifTimer); gifTimer = setTimeout(() => { S.gifSaved = false; searchGif(S.gifQ); }, 450); };
+    q.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(gifTimer); S.gifSaved = false; searchGif(S.gifQ); q.blur(); } };
+  }
   el.onclick = (e) => {
     const t = e.target.closest('[data-pt]');
     if (t) { S.pickerTab = t.dataset.pt; return renderPicker(); }
+    const cat = e.target.closest('[data-cat]');
+    if (cat) return scrollToCat($('.picker-grid', el), cat.dataset.cat);
     const s = e.target.closest('[data-stk]');
     if (s) { sendMessage({ type: 'sticker', sticker: s.dataset.stk }); return; }
     const em = e.target.closest('[data-emo]');
-    if (em) { const tx = $('#txt'); tx.value += em.dataset.emo; tx.dispatchEvent(new Event('input')); return; }
+    if (em) { const tx = $('#txt'); tx.value += em.dataset.emo; tx.dispatchEvent(new Event('input')); pushRecentEmo(em.dataset.emo); return; }
     if (e.target.closest('#add-stk')) $('#file-sticker').click();
+    if (e.target.closest('#gif-saved')) { S.gifSaved = !S.gifSaved; el._sig = ''; return renderPicker(); }
+    if (e.target.closest('#add-gif')) {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'image/gif';
+      inp.onchange = () => addGifFromDevice(inp.files[0]);
+      return inp.click();
+    }
+    const gr = e.target.closest('[data-gr]');
+    if (gr) { const g = S.gifRes[+gr.dataset.gr]; if (g) sendMessage({ type: 'gif', gif: { url: g.url, w: g.w, h: g.h } }); return; }
+    const gs = e.target.closest('[data-gs]');
+    if (gs) { const g = S.gifs.find((x) => x.id === gs.dataset.gs); if (g) sendMessage({ type: 'gif', gif: g.url ? { url: g.url, w: g.w, h: g.h } : { path: g.path, w: g.w, h: g.h } }); }
   };
   el.oncontextmenu = (e) => {
+    const gr = e.target.closest('[data-gr]');
+    if (gr) { e.preventDefault(); const g = S.gifRes[+gr.dataset.gr]; if (g) saveGif({ url: g.url, w: g.w, h: g.h }); return; }
+    const gs = e.target.closest('[data-gs]');
+    if (gs) { e.preventDefault(); if (confirm('Bỏ GIF này khỏi mục đã lưu?')) removeGif(gs.dataset.gs); return; }
     const s = e.target.closest('[data-cid]');
     if (!s) return;
     e.preventDefault();
@@ -1660,8 +2058,10 @@ function renderSettings() {
     <div class="set-group">
       <div class="set-item"><div class="lbl">Giao diện</div>
         <div class="seg" style="width:190px" id="theme">${[['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']].map(([k, n]) => `<button data-t="${k}" class="${theme === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+      <button class="set-item" data-a="giphy"><div class="lbl">GIF trên mạng<small>${S.prefs.giphyKey ? 'Đã có khoá GIPHY' : 'Chưa có khoá GIPHY, nhấn để thêm'}</small></div></button>
       ${notif !== 'na' ? `<button class="set-item" data-a="notif"><div class="lbl">Thông báo tin nhắn mới<small>${notif === 'granted' ? 'Đã bật' : notif === 'denied' ? 'Đang bị chặn trong cài đặt trình duyệt' : 'Nhấn để bật'}</small></div></button>` : ''}
     </div>
+    ${BG && !S.demo ? bgSettingsHtml() : ''}
     <div class="set-group">
       <div class="set-item"><div class="lbl">Kho dữ liệu<small>${S.demo ? 'Trên thiết bị này' : `github.com/${esc(S.cfg.owner)}/${esc(S.cfg.repo)}`}</small></div></div>
       <div class="set-item"><div class="lbl">Đồng bộ<small>${S.lastSync ? 'Lần cuối ' + hhmm(S.lastSync) : '—'}${S.store.rateRemaining != null ? ` · Còn ${S.store.rateRemaining} lượt API trong giờ` : ''}</small></div></div>
@@ -1673,23 +2073,50 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng</div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.4</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.5</p>
   </div></div>`;
+  const bgm = $('#bgmode');
+  if (bgm) bgm.onclick = async (e) => {
+    const b = e.target.closest('[data-m]');
+    if (!b) return;
+    await bgConfigure(b.dataset.m);
+    if (b.dataset.m !== 'off' && S.bg && !S.bg.notifications) await BG.requestNotifications().catch(() => {});
+    renderSettings();
+  };
   $('#theme').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; LS.set('theme', b.dataset.t); applyTheme(b.dataset.t); renderSettings(); };
   view.onclick = async (e) => {
     const a = e.target.closest('[data-a]');
     if (!a) return;
     const act = a.dataset.a;
     if (act === 'names') namesForm();
+    if (act === 'giphy') giphyForm();
+    if (act === 'bgnotif') {
+      if (LS.get('notifAsked')) await BG.openNotificationSettings().catch(() => {});
+      else { LS.set('notifAsked', 1); await BG.requestNotifications().catch(() => {}); }
+      setTimeout(async () => { S.bg = await BG.getStatus().catch(() => S.bg); if (S.tab === 'settings') renderSettings(); }, 1500);
+    }
+    if (act === 'bgbatt') await BG.openBatterySettings().catch(() => {});
     if (act === 'switch' && confirm('Đổi người dùng?')) { LS.del('me'); LS.del('lastRead'); location.reload(); }
     if (act === 'notif') { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Đã bật thông báo' : 'Chưa bật thông báo'); renderSettings(); }
     if (act === 'code') openSheet(`<h3>Mã cấu hình</h3><div class="code-box">${esc(savedCode() || '')}</div><div class="actions" style="margin-top:12px"><button class="btn" id="cp">Sao chép</button></div>`, (sh) => { $('#cp', sh).onclick = () => copyText(savedCode()); });
     if (act === 'chpw') changePassword();
     if (act === 'lock') { LS.del('session'); SS.del(); location.reload(); }
-    if (act === 'forget' && confirm('Đăng xuất và xoá mã cấu hình khỏi thiết bị này? Dữ liệu trên GitHub vẫn được giữ nguyên.')) { ['session', 'code', 'me', 'lastRead'].forEach(LS.del); SS.del(); caches.delete('duanma-img').catch(() => {}); idbClear().finally(() => location.reload()); }
+    if (act === 'forget' && confirm('Đăng xuất và xoá mã cấu hình khỏi thiết bị này? Dữ liệu trên GitHub vẫn được giữ nguyên.')) { if (BG) await BG.configure({ mode: 'off' }).catch(() => {}); ['session', 'code', 'me', 'lastRead'].forEach(LS.del); SS.del(); caches.delete('duanma-img').catch(() => {}); idbClear().finally(() => location.reload()); }
     if (act === 'exitdemo') { LS.del('session'); LS.del('me'); location.reload(); }
     if (act === 'wipedemo' && confirm('Xoá toàn bộ dữ liệu dùng thử?')) { localStorage.removeItem('duanma_demo_db'); ['session', 'me', 'lastRead'].forEach(LS.del); location.reload(); }
   };
+}
+
+function bgSettingsHtml() {
+  const mode = LS.get('bgMode', 'saver');
+  const desc = { off: 'Chỉ nhận tin mới khi đang mở ứng dụng', saver: 'Kiểm tra khoảng 15 phút một lần, gần như không tốn pin', fast: 'Kiểm tra mỗi 30 giây khi điện thoại đang dùng, có một biểu tượng nhỏ cố định trên thanh thông báo' }[mode];
+  const st = S.bg || {};
+  return `<div class="set-group">
+    <div class="set-item" style="flex-direction:column;align-items:stretch;gap:10px"><div class="lbl">Thông báo khi đóng ứng dụng<small>${desc}</small></div>
+      <div class="seg" id="bgmode">${[['off', 'Tắt'], ['saver', 'Tiết kiệm pin'], ['fast', 'Tức thì']].map(([k, n]) => `<button data-m="${k}" class="${mode === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+    ${mode !== 'off' && st.notifications === false ? '<button class="set-item" data-a="bgnotif"><div class="lbl">Bật quyền thông báo<small>Ứng dụng đang bị chặn hiện thông báo, nhấn để cho phép</small></div></button>' : ''}
+    ${mode !== 'off' && st.unrestricted === false ? '<button class="set-item" data-a="bgbatt"><div class="lbl">Cho phép chạy nền không giới hạn<small>Giúp thông báo đến đúng lúc khi máy để yên lâu</small></div></button>' : ''}
+  </div>`;
 }
 
 function changePassword() {
@@ -1722,6 +2149,7 @@ function changePassword() {
 }
 
 function handleBack() {
+  if (rec) { stopRecording(false); return true; }
   if (overlayOpen()) { closeOverlay(); return true; }
   if (S.picker) { S.picker = null; renderPicker(); return true; }
   if (S.tab === 'projects' && S.openProject && S.projView === 'story') { S.projView = 'tasks'; renderAll(); return true; }
@@ -1732,7 +2160,10 @@ function handleBack() {
 if (isNative && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
   const App = window.Capacitor.Plugins.App;
   App.addListener('backButton', () => { if (!handleBack()) App.minimizeApp ? App.minimizeApp() : App.exitApp(); });
-  App.addListener('resume', () => S.ready && scheduleSync(50));
+  App.addListener('resume', () => {
+    if (S.ready) scheduleSync(50);
+    if (BG && !S.demo) BG.getStatus().then((st) => { S.bg = st; if (S.tab === 'settings') renderSettings(); }).catch(() => {});
+  });
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') handleBack(); });
 

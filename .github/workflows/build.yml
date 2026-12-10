@@ -53,6 +53,10 @@ jobs:
       - name: Prepare Android project
         run: |
           npx cap add android
+          cp native/android/java/*.java android/app/src/main/java/com/duanma/app/
+          mkdir -p android/app/src/main/res/drawable
+          cp native/android/res/drawable/* android/app/src/main/res/drawable/
+          python3 native/android/patch_manifest.py android/app/src/main/AndroidManifest.xml
           npx @capacitor/assets generate --android
           npx cap sync android
 

@@ -10,6 +10,9 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Gửi chữ, emoji, đường link, ảnh, ảnh động GIF
 - Bộ sticker có sẵn, emoji cỡ lớn, bộ sưu tập sticker riêng
 - Trả lời, bày tỏ cảm xúc, thu hồi tin nhắn
+- Tin nhắn thoại: nhấn micro để ghi âm, tối đa 5 phút
+- GIF: tìm trên GIPHY, lưu GIF yêu thích, tải GIF từ máy
+- Hơn 1.000 emoji chia theo nhóm, nhớ các emoji dùng gần đây, thả cảm xúc bằng emoji bất kỳ
 - Trạng thái đã xem, đếm tin chưa đọc
 
 **Dự án**
@@ -33,6 +36,7 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Tự đồng bộ khoảng 2 giây một lần khi đang mở
 - Lưu tin nhắn và dự án trên máy, mở lại là hiện ngay, chỉ tải phần mới
 - Tin nhắn soạn khi mất mạng được giữ lại và tự gửi khi có mạng
+- Trên Android, nhận thông báo tin nhắn, story và nhiệm vụ mới cả khi đã đóng ứng dụng
 
 ## Cài đặt
 
@@ -75,6 +79,28 @@ Mở trang Releases trên điện thoại, tải `Duanma.apk`, mở file và cho
 ### iPhone
 
 Mở bản web bằng Safari, chọn **Chia sẻ → Thêm vào MH chính**.
+
+## Tìm GIF
+
+Mục GIF dùng GIPHY. Vào developers.giphy.com, tạo một khoá loại **API** miễn phí, rồi dán vào **Cài đặt → GIF trên mạng**. Khoá lưu trong repo dữ liệu nên chỉ cần nhập một lần cho cả hai người. Khoá miễn phí cho khoảng 100 lượt tìm mỗi giờ.
+
+Không có khoá vẫn dùng được GIF tải lên từ máy và GIF đã lưu.
+
+## Thông báo trên Android
+
+Trong **Cài đặt → Thông báo khi đóng ứng dụng** có ba chế độ:
+
+| Chế độ | Cách hoạt động |
+|---|---|
+| Tắt | Chỉ thấy tin mới khi mở ứng dụng |
+| Tiết kiệm pin | Kiểm tra khoảng 15 phút một lần, mặc định |
+| Tức thì | Kiểm tra mỗi 30 giây, luôn có một thông báo nhỏ cố định trên thanh trạng thái |
+
+Ở chế độ Tức thì nên chọn thêm **Cho phép chạy nền không giới hạn**. Một số máy Xiaomi, Oppo, Vivo, Samsung còn có mục tự khởi chạy hoặc tiết kiệm pin riêng, cần cho phép Dự án ma trong đó.
+
+Khi máy để yên lâu, Android có thể gom các lần kiểm tra lại, thông báo sẽ đến chậm vài phút. Lần kiểm tra không có gì mới không tốn lượt GitHub API.
+
+iPhone chỉ nhận thông báo khi đang mở ứng dụng.
 
 ## Khoá ký APK
 
@@ -127,6 +153,10 @@ chat/2026/12/08/u1.json   tin nhắn theo ngày, mỗi người một file
 images/2026/12/<id>.jpg   ảnh
 stickers/<id>.png         sticker riêng
 stickers.json             danh sách sticker riêng
+audio/2026/12/<id>.m4a    tin nhắn thoại
+gifs/<id>.gif             GIF tải lên từ máy
+gifs.json                 GIF đã lưu
+prefs.json                cài đặt dùng chung, ví dụ khoá GIPHY
 projects.json             dự án và nhiệm vụ
 stories/<dự án>.json      danh sách story của dự án
 stories/<dự án>/<id>.mp4  ảnh, video gốc và ảnh thu nhỏ
@@ -136,7 +166,7 @@ state/u1.json             mốc đã xem của từng người
 
 ## Lưu ý
 
-- Ứng dụng không gửi thông báo khi đã đóng hẳn. Tin mới hiện khi mở lại.
+- Tin nhắn thoại ghi trên Android và máy tính phát được trên iPhone đời mới. iPhone cũ hơn iOS 17 có thể không phát được bản ghi từ Android.
 - GitHub giới hạn 5.000 lượt gọi API mỗi giờ cho một token, đủ cho hai người dùng liên tục.
 - Ảnh được nén còn khoảng 200 đến 400 KB mỗi ảnh. Ảnh story giữ cỡ lớn hơn, khoảng 0,5 đến 1 MB.
 - Video story tối đa 40 MB mỗi tệp. Nên quay ở chất lượng 1080p trở xuống.
