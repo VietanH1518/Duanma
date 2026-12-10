@@ -1523,7 +1523,9 @@ function renderProjects() {
     return renderProjectDetail(view, p);
   }
   const ps = S.projects.projects;
-  const active = ps.filter((p) => !p.archived);
+  const isDone = (p) => { const st = projStats(p); return st.total > 0 && st.done === st.total; };
+  const active = ps.filter((p) => !p.archived && !isDone(p)).map((p, i) => [p, i]).sort((a, b) => (projStats(b[0]).pct - projStats(a[0]).pct) || (a[1] - b[1])).map((x) => x[0]);
+  const finished = ps.filter((p) => !p.archived && isDone(p));
   const archived = ps.filter((p) => p.archived);
   const card = (p) => {
     const s = projStats(p);
@@ -1538,7 +1540,8 @@ function renderProjects() {
   const totalEst = active.reduce((s, p) => s + projStats(p).est, 0);
   view.innerHTML = `<div class="scroll"><div class="list">
     ${active.length ? `<div class="muted" style="font-size:13px;padding:0 4px">${active.length} dự án đang làm · Tổng dự kiến <b>${money(totalEst)}</b></div>` : ''}
-    ${active.map(card).join('') || '<div class="empty"><div class="big">🗂️</div>Chưa có dự án nào</div>'}
+    ${active.map(card).join('') || (finished.length ? '' : '<div class="empty"><div class="big">🗂️</div>Chưa có dự án nào</div>')}
+    ${finished.length ? `<div class="section-title">Đã hoàn thành</div>${finished.map(card).join('')}` : ''}
     ${archived.length ? `<div class="section-title">Đã lưu trữ</div>${archived.map(card).join('')}` : ''}
   </div></div>
   <button class="fab" id="new-proj">${I.plus}Dự án mới</button>`;
@@ -2063,12 +2066,12 @@ const CAT_SVG = `
     <path d="M212 138q20-8 40 0t40 0t40 0v4a6 6 0 0 1-6 6h-108a6 6 0 0 1-6-6z" class="p-sand"/>
     <path d="M232 142c-4-14 6-20 0-34M232 142c6-12-2-18 6-30M318 142c4-12-4-18 2-28" class="p-weed"/>
     <g class="p-bubbles"><circle cx="300" cy="130" r="2.4"/><circle cx="304" cy="120" r="1.8"/><circle cx="298" cy="110" r="2.2"/></g>
-    <g transform="translate(272 106)"><g class="p-swim" id="p-swim"><g id="p-fish">
+    <g transform="translate(272 106)"><g class="p-drop"><g class="p-swim" id="p-swim"><g id="p-fish">
       <path d="M-16 0c6-10 22-10 28 0c-6 10-22 10-28 0z" class="p-fishbody"/>
       <path d="M-15 0l-11-9v18z" class="p-fishtail"/>
       <path d="M-2-7q4-6 9 0" class="p-fishfin"/>
       <circle cx="6" cy="-2" r="2" fill="#1d1d1f"/><circle cx="6.6" cy="-2.6" r=".7" fill="#fff"/>
-    </g></g></g>
+    </g></g></g></g>
     <g id="p-flakes"></g>
     <rect x="208" y="62" width="128" height="12" rx="5" class="p-lid"/>
   </g>
@@ -2190,7 +2193,13 @@ function petPlay(a) {
     }
   }
   if (a === 'water') { petAnim('fresh', 1600); petFx('🫧', 75, 40, 4); }
-  if (a === 'catch') { petAnim('catching', 3200); setTimeout(() => petFx('🐟', 62, 30), 1300); setTimeout(() => petFx('😋', 32, 34), 2600); }
+  if (a === 'catch') {
+    petAnim('catching', 3200);
+    setTimeout(() => petFx('🐟', 62, 30), 1300);
+    setTimeout(() => petFx('😋', 32, 34), 2600);
+    setTimeout(() => { petAnim('newfish', 1800); petFx('🫧', 75, 30, 4); }, 3200);
+    setTimeout(() => petSay(pick(['Bể có cá con mới rồi kìa 🐟', 'Cá con ơi, mau lớn nha 😼', 'Lại có cá mới để chờ rồi'])), 6200);
+  }
 }
 
 let petTaps = 0, petTapTimer = null;
@@ -2240,7 +2249,7 @@ async function mutatePet(fn, act, local = true) {
     d = d && d.cat ? d : petDefault(now);
     petSettle(d, now);
     fn(d);
-    d.log = [...(d.log || []), entry].slice(-40);
+    d.log = [...(d.log || []), entry].slice(-10);
     return d;
   };
   if (local) { S.pet = apply(petNow()); renderPet(); }
@@ -2274,7 +2283,7 @@ async function petCheckCatch() {
       x.fish = { name: x.fish.name, food: 70, size: 12, water: x.fish.water, gen: gen + 1, at: now };
       x.catches = (x.catches || 0) + 1;
       x.lastCatch = { ts: now, gen, by: S.me };
-      x.log = [...(x.log || []), { by: 'cat', a: 'catch', ts: now }].slice(-40);
+      x.log = [...(x.log || []), { by: 'cat', a: 'catch', ts: now }].slice(-10);
       return x;
     }, null, `Thú cưng: ${petNow().cat.name} bắt được cá`) || S.pet;
     S.petSha = S.store.files.get('pet.json');
@@ -2315,7 +2324,6 @@ function renderPet() {
       <div class="pet-head"><button class="pet-name" id="pet-name"></button><span class="muted" id="pet-mood"></span></div>
       <div class="pet-actions" id="pet-actions">${PET_BTNS.map(([k, e, n]) => `<button class="pact" data-pa="${k}"><span>${e}</span><b>${n}</b></button>`).join('')}</div>
       <div class="card pet-stats" id="pet-stats"></div>
-      <div class="card pet-log" id="pet-log"></div>
     </div></div>`;
     view.onclick = (e) => {
       const b = e.target.closest('[data-pa]');
@@ -2344,10 +2352,6 @@ function renderPet() {
   sb.innerHTML = c.sleeping ? '<span>☀️</span><b>Đánh thức</b>' : '<span>😴</span><b>Đi ngủ</b>';
   $('#pet-stats').innerHTML = `<div class="pet-col"><h4>${esc(c.name)}</h4>${petBar('No bụng', c.hunger)}${petBar('Vui vẻ', c.fun)}${petBar('Sạch sẽ', c.clean)}${petBar('Năng lượng', c.energy)}</div>
     <div class="pet-col"><h4>${esc(f.name)}</h4>${petBar('No bụng', f.food, 'fish')}${petBar('Nước sạch', f.water, 'fish')}${petBar('Lớn', f.size, 'fish grow')}</div>`;
-  const log = (d.log || []).slice(-8).reverse();
-  $('#pet-log').innerHTML = log.length
-    ? log.map((l) => `<div class="plog"><span>${l.by === 'cat' ? `${esc(c.name)} ${PET_ACT[l.a]}` : `${esc(nameOf(l.by))} ${PET_ACT[l.a] || ''}`}</span><small>${dayLabel(l.ts) === 'Hôm nay' ? hhmm(l.ts) : `${dayLabel(l.ts)} ${hhmm(l.ts)}`}</small></div>`).join('')
-    : '<div class="plog muted">Chưa có hoạt động</div>';
   const fresh = (d.log || []).filter((l) => l.ts > (S._petSeen || 0) && l.by !== S.me && l.by !== 'cat' && Date.now() - l.ts < 120000);
   if (S._petSeen && fresh.length) {
     const last = fresh[fresh.length - 1];
@@ -2456,7 +2460,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng</div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.7</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.8</p>
   </div></div>`;
   const bgm = $('#bgmode');
   if (bgm) bgm.onclick = async (e) => {

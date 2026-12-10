@@ -445,7 +445,10 @@ body.kb .tabbar { display: none; }
   100% { transform: none; }
 }
 .catching .p-swim { animation: pgone 3.2s forwards; }
-@keyframes pgone { 0%, 44% { opacity: 1; } 52%, 92% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes pgone { 0%, 44% { opacity: 1; } 52%, 100% { opacity: 0; } }
+.newfish .p-drop { animation: pdrop 1.8s ease-out; }
+@keyframes pdrop { 0% { transform: translateY(-40px); opacity: 0; } 25% { opacity: 1; } 60% { transform: translateY(6px); } 100% { transform: none; opacity: 1; } }
+.newfish #p-fish { transition: none; }
 .pet-need { position: absolute; left: 34%; top: 6%; font-size: 26px; background: var(--surface); border-radius: 18px; padding: 2px 8px; box-shadow: var(--shadow); animation: pneed 1.6s infinite ease-in-out; }
 .pet-need:empty { display: none; }
 @keyframes pneed { 50% { transform: translateY(-4px); } }
