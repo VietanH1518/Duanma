@@ -39,7 +39,9 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Cho mèo ăn, vuốt ve, tắm, chơi cuộn len, cho đi ngủ, đánh thức
 - Cho cá ăn, thay nước bể cá
 - Cá lớn dần sau mỗi lần cho ăn, nước bẩn thì cá chậm lớn
-- Khi cá đủ lớn, mèo nhảy lên bắt cá ăn, bể có cá con mới
+- Khi cá đủ lớn, mèo nhảy lên bắt cá ăn, bể trống cho tới khi mua cá mới với giá 10 xu
+- Mini game Mèo bay ở cuối tab Thú cưng, nhặt xu giữa các cột cào móng, xu dùng chung cho cả hai người
+- Nhạc nền nhẹ khi mở tab Thú cưng và âm thanh cho từng hoạt động, bật tắt bằng nút loa
 - Chỉ số tự giảm theo thời gian, người kia mở ứng dụng sẽ thấy cùng trạng thái
 - Đặt tên cho mèo và cá
 - Chuỗi ngày chăm liên tục, điểm và 12 huy hiệu

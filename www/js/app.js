@@ -781,6 +781,7 @@ function switchTab(tab) {
 
 function renderAll() {
   if (!$('#view')) return;
+  if (S.tab !== 'pet') petMusicStop();
   if (S.ready) petKibbleCheck();
   if (S.tab !== 'pet') { if (talk) petListenStop(); if (stealing) { clearTimeout(stealing.t); stealing = null; } }
   saveCache();
@@ -2328,8 +2329,128 @@ const clamp = (v) => Math.max(0, Math.min(100, v));
 const PET_ACT = {
   feed: 'cho mèo ăn', pet: 'vuốt mèo', bath: 'tắm cho mèo', play: 'chơi với mèo', sleep: 'cho mèo đi ngủ', wake: 'đánh thức mèo',
   fishfeed: 'cho cá ăn', water: 'thay nước bể cá', catch: 'bắt được cá', rename: 'đổi tên', decor: 'trang trí',
-  rates: 'chỉnh tốc độ thú cưng', guard: 'ngăn mèo bắt trộm cá', steal: 'để mèo bắt trộm cá',
+  rates: 'chỉnh tốc độ thú cưng', guard: 'ngăn mèo bắt trộm cá', steal: 'để mèo bắt trộm cá', buy: 'mua cá mới',
 };
+
+const SND = { ctx: null, master: null, music: null };
+const sndOn = () => LS.get('petSound', 1) !== 0;
+function sndCtx() {
+  if (!SND.ctx) {
+    try {
+      SND.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      SND.master = SND.ctx.createGain();
+      SND.master.gain.value = 0.7;
+      SND.master.connect(SND.ctx.destination);
+    } catch { return null; }
+  }
+  if (SND.ctx.state === 'suspended') SND.ctx.resume().catch(() => {});
+  return SND.ctx;
+}
+function tone(freq, dur, { type = 'sine', vol = 0.15, at = 0, glide = null, attack = 0.01, dest = null } = {}) {
+  if (!sndOn()) return;
+  const c = sndCtx();
+  if (!c) return;
+  const t0 = c.currentTime + at;
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t0);
+  if (glide) o.frequency.exponentialRampToValueAtTime(glide, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(dest || SND.master);
+  o.start(t0); o.stop(t0 + dur + 0.05);
+}
+let noiseBuf = null;
+function noise(dur, { vol = 0.15, at = 0, type = 'bandpass', freq = 1000, q = 1, glide = null, attack = 0.01 } = {}) {
+  if (!sndOn()) return;
+  const c = sndCtx();
+  if (!c) return;
+  if (!noiseBuf) { noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const t0 = c.currentTime + at;
+  const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  src.buffer = noiseBuf; src.loop = true;
+  f.type = type; f.frequency.setValueAtTime(freq, t0); f.Q.value = q;
+  if (glide) f.frequency.exponentialRampToValueAtTime(glide, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f); f.connect(g); g.connect(SND.master);
+  src.start(t0, Math.random()); src.stop(t0 + dur + 0.05);
+}
+const SFX = {
+  meow(at = 0, pitch = 1) {
+    if (!sndOn()) return;
+    const c = sndCtx();
+    if (!c) return;
+    const t0 = c.currentTime + at;
+    const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(480 * pitch, t0);
+    o.frequency.linearRampToValueAtTime(760 * pitch, t0 + 0.16);
+    o.frequency.linearRampToValueAtTime(620 * pitch, t0 + 0.34);
+    o.frequency.exponentialRampToValueAtTime(380 * pitch, t0 + 0.55);
+    f.type = 'bandpass'; f.Q.value = 2.2;
+    f.frequency.setValueAtTime(900, t0); f.frequency.linearRampToValueAtTime(1700, t0 + 0.18); f.frequency.linearRampToValueAtTime(800, t0 + 0.55);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.22, t0 + 0.05); g.gain.setValueAtTime(0.22, t0 + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.58);
+    o.connect(f); f.connect(g); g.connect(SND.master);
+    o.start(t0); o.stop(t0 + 0.62);
+  },
+  purr() {
+    if (!sndOn()) return;
+    const c = sndCtx();
+    if (!c) return;
+    const t0 = c.currentTime;
+    for (let i = 0; i < 8; i++) noise(0.11, { vol: 0.12, at: i * 0.14, type: 'lowpass', freq: 220, attack: 0.04 });
+  },
+  crunch() { for (let i = 0; i < 6; i++) noise(0.06, { vol: 0.16, at: 0.1 + i * 0.16 + Math.random() * 0.04, freq: 2600 + Math.random() * 900, q: 1.5, attack: 0.004 }); },
+  bubbles(n = 6, at = 0) { for (let i = 0; i < n; i++) { const f = 380 + Math.random() * 500; tone(f, 0.12, { vol: 0.08, at: at + i * 0.11 + Math.random() * 0.05, glide: f * 2.2 }); } },
+  splash(at = 0) { noise(0.7, { vol: 0.2, at, freq: 1400, glide: 300, q: 0.8, attack: 0.01 }); },
+  boing(at = 0) { tone(260, 0.22, { type: 'triangle', vol: 0.14, at, glide: 620 }); },
+  chime(notes, gap = 0.16, vol = 0.1, at = 0) { notes.forEach((n, i) => tone(n, 0.9, { type: 'triangle', vol, at: at + i * gap, attack: 0.005 })); },
+  pour() { noise(1.1, { vol: 0.12, type: 'lowpass', freq: 500, glide: 1800, attack: 0.15 }); },
+  sprinkle() { for (let i = 0; i < 7; i++) tone(2200 + Math.random() * 1200, 0.05, { vol: 0.05, at: i * 0.07, attack: 0.003 }); },
+  coin(at = 0) { tone(988, 0.09, { type: 'square', vol: 0.06, at, attack: 0.003 }); tone(1319, 0.35, { type: 'square', vol: 0.06, at: at + 0.08, attack: 0.003 }); },
+  hiss() { noise(0.45, { vol: 0.14, type: 'highpass', freq: 3000, attack: 0.02 }); SFX.meow(0.2, 1.3); },
+  sparkle() { SFX.chime([1319, 1568, 2093, 2637], 0.07, 0.06); },
+  flap() { tone(420, 0.1, { vol: 0.07, glide: 820, attack: 0.005 }); },
+  hit() { tone(200, 0.3, { type: 'triangle', vol: 0.2, glide: 60, attack: 0.005 }); noise(0.2, { vol: 0.12, type: 'lowpass', freq: 600 }); },
+};
+
+const MUSIC_NOTES = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66];
+function petMusicStart() {
+  if (!sndOn() || SND.music || S.tab !== 'pet' || document.hidden || S.gameOn) return;
+  const c = sndCtx();
+  if (!c) return;
+  const bus = c.createGain();
+  bus.gain.value = 0.0001;
+  bus.connect(SND.master);
+  bus.gain.exponentialRampToValueAtTime(1, c.currentTime + 1.5);
+  let idx = 2;
+  const bar = () => {
+    const base = c.currentTime + 0.05;
+    for (let i = 0; i < 4; i++) {
+      idx = Math.max(0, Math.min(MUSIC_NOTES.length - 1, idx + [-2, -1, 1, 2, 0][Math.floor(Math.random() * 5)]));
+      tone(MUSIC_NOTES[idx], 1.6, { type: 'triangle', vol: 0.035, at: i * 0.6 + 0.05, attack: 0.02, dest: bus });
+    }
+    tone([130.81, 174.61, 196, 146.83][Math.floor(Math.random() * 4)], 2.4, { type: 'sine', vol: 0.03, at: 0.05, attack: 0.4, dest: bus });
+    void base;
+  };
+  bar();
+  SND.music = { bus, t: setInterval(bar, 2400) };
+}
+function petMusicStop() {
+  const m = SND.music;
+  if (!m) return;
+  SND.music = null;
+  clearInterval(m.t);
+  try { m.bus.gain.cancelScheduledValues(SND.ctx.currentTime); m.bus.gain.setValueAtTime(m.bus.gain.value, SND.ctx.currentTime); m.bus.gain.exponentialRampToValueAtTime(0.0001, SND.ctx.currentTime + 0.6); } catch {}
+  setTimeout(() => { try { m.bus.disconnect(); } catch {} }, 900);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) petMusicStop(); else if (S.tab === 'pet') setTimeout(petMusicStart, 300); });
+
+const FISH_PRICE = 10;
+
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 function petStreak(d) {
   const set = new Set(d.days || []);
@@ -2373,7 +2494,7 @@ const kibNext = (d) => 10 - (((d && d.msgs) || 0) % 10);
 
 function petDefault(now = Date.now()) {
   return {
-    kib0: KIB_START, msgs: 0, used: 0,
+    kib0: KIB_START, msgs: 0, used: 0, coins: 0,
     cat: { name: 'Mướp', hunger: 70, fun: 70, clean: 85, energy: 80, sleeping: false, at: now },
     fish: { name: 'Cá Vàng', food: 60, size: 12, water: 90, gen: 1, at: now },
     catches: 0, lastCatch: null, log: [],
@@ -2539,6 +2660,7 @@ const PET_REMOTE = {
   decor: 'vừa trang trí lại cho mình nè ✨',
   rates: 'vừa chỉnh lại tốc độ của mình và cá',
   guard: 'vừa ngăn mình bắt trộm cá 😿',
+  buy: 'vừa mua cá mới thả vào bể nè 🐟',
 };
 
 function petSay(text, ms = 3200) {
@@ -2565,7 +2687,22 @@ function petGreet(c) {
   return pick([`Chào ${nameOf(S.me)} meo!`, `${nameOf(S.me)} tới rồi! 😸`, 'Hôm nay vui ghê', 'Meo~']);
 }
 
+function petSfx(a) {
+  if (a === 'feed') { SFX.crunch(); SFX.meow(1.2, 1.1); }
+  if (a === 'pet') SFX.purr();
+  if (a === 'bath') { SFX.splash(); SFX.bubbles(8, 0.3); SFX.meow(1.4, 1.25); }
+  if (a === 'play') { SFX.boing(0); SFX.boing(0.6); SFX.boing(1.2); }
+  if (a === 'sleep') SFX.chime([784, 659, 523, 392], 0.32, 0.08);
+  if (a === 'wake') { SFX.chime([523, 659, 784], 0.12, 0.08); SFX.meow(0.5); }
+  if (a === 'fishfeed') { SFX.sprinkle(); SFX.bubbles(5, 0.6); }
+  if (a === 'water') { SFX.pour(); SFX.bubbles(6, 0.8); }
+  if (a === 'catch') { SFX.splash(1.2); SFX.meow(2.4, 0.95); }
+  if (a === 'decor') SFX.sparkle();
+  if (a === 'buy') { SFX.coin(); SFX.splash(0.3); SFX.bubbles(6, 0.5); }
+}
+
 function petPlay(a) {
+  petSfx(a);
   if (a === 'feed') { petAnim('eating', 2600); petFx('😋', 34, 40); }
   if (a === 'pet') { petAnim('petting', 1400); petFx('❤️', 32, 30, 3); }
   if (a === 'bath') { petAnim('bathing', 2800); petFx('🫧', 32, 40, 5); petFx('💧', 30, 60, 3); }
@@ -2586,8 +2723,7 @@ function petPlay(a) {
     petAnim('catching', 3200);
     setTimeout(() => petFx('🐟', 62, 30), 1300);
     setTimeout(() => petFx('😋', 32, 34), 2600);
-    setTimeout(() => { petAnim('newfish', 1800); petFx('🫧', 75, 30, 4); }, 3200);
-    setTimeout(() => petSay(pick(['Bể có cá con mới rồi kìa 🐟', 'Cá con ơi, mau lớn nha 😼', 'Lại có cá mới để chờ rồi'])), 6200);
+    setTimeout(() => petSay(pick(['Bể trống trơn rồi… chơi game kiếm xu mua cá mới nha 🐟', 'Hết cá rồi, mua con mới bằng xu nha'])), 6200);
   }
 }
 
@@ -2602,6 +2738,7 @@ function petAction(a) {
   if (a === 'bath' && c.clean >= 90) return petSay(pick(['Mình sạch bóng rồi mà 😾', 'Không tắm nữa đâu meo!']));
   if (a === 'play' && c.energy < 15) return petSay(pick(['Mệt quá, cho mình nghỉ chút', 'Hết pin rồi meo…']));
   if (a === 'sleep' && c.energy >= 90) return petSay(pick(['Chưa buồn ngủ đâu meo', 'Còn sung sức lắm nè 😼']));
+  if ((a === 'fishfeed') && f.gone) return petSay(pick(['Bể trống trơn… mua cá mới bằng xu nha 🐟', `Cá giá ${FISH_PRICE} xu một con, chơi game Mèo bay để kiếm xu nha`]));
   if (a === 'fishfeed' && f.food > 60) return petSay(`${f.name} còn no mà, cho nhiều nó đau bụng đó`);
   if (a === 'water' && f.water >= 90) return petSay('Nước còn trong veo luôn');
   if (navigator.vibrate) navigator.vibrate(12);
@@ -2666,7 +2803,7 @@ let catching = false;
 async function petCheckCatch() {
   if (S.tab !== 'pet' || catching || !S.pet) return;
   const d = petNow();
-  if (d.fish.size < PET_MAX_FISH || d.cat.sleeping) return;
+  if (d.fish.gone || d.fish.size < PET_MAX_FISH || d.cat.sleeping) return;
   catching = true;
   const gen = d.fish.gen;
   petPlay('catch');
@@ -2674,10 +2811,10 @@ async function petCheckCatch() {
   const now = Date.now();
   try {
     S.pet = await S.store.update('pet.json', (x) => {
-      if (!x || !x.cat || x.fish.gen !== gen || x.fish.size < PET_MAX_FISH) return undefined;
+      if (!x || !x.cat || x.fish.gone || x.fish.gen !== gen || x.fish.size < PET_MAX_FISH) return undefined;
       petSettle(x, now);
       x.cat.hunger = 100; x.cat.fun = clamp(x.cat.fun + 20);
-      x.fish = { name: x.fish.name, food: 70, size: 12, water: x.fish.water, gen: gen + 1, at: now };
+      x.fish = { ...x.fish, food: 0, size: 0, gone: true, at: now };
       x.catches = (x.catches || 0) + 1;
       x.lastCatch = { ts: now, gen, by: S.me };
       x.log = [...(x.log || []), { by: 'cat', a: 'catch', ts: now }].slice(-10);
@@ -2730,6 +2867,183 @@ function petKibbleCheck() {
   LS.set('kibMsgs', m);
 }
 
+function petBuyFish() {
+  const d = petNow();
+  if (!d.fish.gone) return petSay('Bể đang có cá rồi mà');
+  if ((d.coins || 0) < FISH_PRICE) return petSay(`Cần ${FISH_PRICE} xu, mới có ${d.coins || 0} xu. Chơi Mèo bay kiếm thêm nha 🎮`, 3800);
+  mutatePet((x) => {
+    if (!x.fish.gone || (x.coins || 0) < FISH_PRICE) return;
+    x.coins -= FISH_PRICE;
+    x.fish = { name: x.fish.name, food: 70, size: 12, water: x.fish.water, gen: (x.fish.gen || 1) + 1, at: Date.now() };
+  }, 'buy');
+  petSfx('buy');
+  petAnim('newfish', 1800);
+  petFx('🫧', 75, 30, 4);
+  setTimeout(() => petSay(pick(['Cá mới xinh quá 🐟', 'Có bạn mới trong bể rồi kìa', 'Lần này mình hứa sẽ… cố không ăn 😼'])), 900);
+}
+
+function openCatGame() {
+  if (S.gameOn) return;
+  if (stealing) { clearTimeout(stealing.t); stealing = null; const sv = $('#pet-svg'); if (sv) sv.classList.remove('stealing'); }
+  if (talk) petListenStop();
+  S.gameOn = true;
+  petMusicStop();
+  sndCtx();
+  const el = document.createElement('div');
+  el.className = 'game';
+  el.innerHTML = `<canvas></canvas><button class="game-x" aria-label="Thoát">${I.x}</button><div class="game-msg hidden"></div>`;
+  document.body.appendChild(el);
+  const cv = el.querySelector('canvas'), g = cv.getContext('2d'), msg = el.querySelector('.game-msg');
+  let W = 0, H = 0;
+  const fit = () => {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = el.clientWidth; H = el.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  fit();
+  window.addEventListener('resize', fit);
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(CAT_HEAD.replace('class="tcat"', 'xmlns="http://www.w3.org/2000/svg" width="128" height="128"'));
+  const GROUND = 64, R = 19;
+  let state = 'ready', cat, pipes, score, coins, raf = 0, last = 0, tt = 0, overAt = 0, scroll = 0;
+  const gapH = () => Math.max(150, Math.min(205, H * 0.26));
+  const reset = () => {
+    cat = { x: Math.round(W * 0.3), y: H * 0.42, vy: 0 };
+    pipes = []; score = 0; coins = 0; state = 'ready'; tt = 0;
+    msg.classList.add('hidden');
+  };
+  reset();
+  const spawn = () => {
+    const gh = gapH();
+    const top = 70 + gh / 2, bot = H - GROUND - 50 - gh / 2;
+    pipes.push({ x: W + 30, y: top + Math.random() * Math.max(10, bot - top), gap: gh, passed: false, coin: true });
+  };
+  const flap = () => {
+    if (state === 'over') { if (Date.now() - overAt > 650) { reset(); } return; }
+    if (state === 'ready') { state = 'play'; spawn(); }
+    cat.vy = -440;
+    SFX.flap();
+  };
+  const end = async () => {
+    state = 'over'; overAt = Date.now();
+    SFX.hit(); SFX.meow(0.3, 1.2);
+    if (navigator.vibrate) navigator.vibrate(60);
+    const d = petNow();
+    const prevBest = (d.gameBest && d.gameBest.score) || 0;
+    msg.innerHTML = `<div class="gm-card"><div class="gm-t">${score > prevBest && score > 0 ? '🏆 Kỷ lục mới!' : 'Mèo té rồi 🙀'}</div>
+      <div class="gm-s"><div><b>${score}</b><small>điểm</small></div><div><b>+${coins}</b><small>xu</small></div><div><b>${Math.max(score, prevBest)}</b><small>kỷ lục</small></div></div>
+      <div class="gm-b"><button class="btn ghost" data-g="exit">Về</button><button class="btn" data-g="again">Chơi lại</button></div></div>`;
+    msg.classList.remove('hidden');
+    if (coins > 0) SFX.coin(0.5);
+    if (coins > 0 || score > prevBest) {
+      const sc = score, cn = coins;
+      try {
+        S.pet = await S.store.update('pet.json', (x) => {
+          x = x && x.cat ? x : petDefault();
+          x.coins = (x.coins || 0) + cn;
+          if (sc > ((x.gameBest && x.gameBest.score) || 0)) x.gameBest = { score: sc, by: S.me, ts: Date.now() };
+          return x;
+        }, null, `Thú cưng: ${nameOf(S.me)} chơi Mèo bay được ${cn} xu`);
+        S.petSha = S.store.files.get('pet.json');
+      } catch (e) { toast('Chưa lưu được xu: ' + e.message); }
+    }
+  };
+  const hitPipe = (p) => {
+    const pw = 64;
+    if (cat.x + R - 4 < p.x || cat.x - R + 4 > p.x + pw) return false;
+    return cat.y - R + 4 < p.y - p.gap / 2 || cat.y + R - 4 > p.y + p.gap / 2;
+  };
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  const post = (x, y1, y2, capAtBottom) => {
+    const pw = 64;
+    g.fillStyle = '#d8b48a'; g.fillRect(x + 6, y1, pw - 12, y2 - y1);
+    g.strokeStyle = 'rgba(140,100,60,.45)'; g.lineWidth = 2;
+    for (let yy = y1 - ((y1 % 10) + 10) ; yy < y2; yy += 10) { if (yy < y1) continue; g.beginPath(); g.moveTo(x + 6, yy); g.lineTo(x + pw - 6, yy + 6); g.stroke(); }
+    g.fillStyle = '#8d6e4f';
+    rr(x, capAtBottom ? y2 - 16 : y1, pw, 16, 6); g.fill();
+  };
+  const draw = () => {
+    const sky = g.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#9fd8ff'); sky.addColorStop(1, '#fff3dd');
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(255,255,255,.85)';
+    for (let i = 0; i < 4; i++) { const cx = ((i * 190 - scroll * 0.25) % (W + 200) + W + 200) % (W + 200) - 100, cy = 90 + (i % 2) * 70; g.beginPath(); g.ellipse(cx, cy, 46, 18, 0, 0, Math.PI * 2); g.ellipse(cx + 28, cy - 10, 30, 16, 0, 0, Math.PI * 2); g.fill(); }
+    for (const p of pipes) {
+      post(p.x, -10, p.y - p.gap / 2, true);
+      post(p.x, p.y + p.gap / 2, H - GROUND, false);
+      if (p.coin) {
+        const cx = p.x + 32, cy = p.y, s = Math.abs(Math.cos(tt * 4));
+        g.fillStyle = '#ffc83d'; g.beginPath(); g.ellipse(cx, cy, 11 * Math.max(0.25, s), 11, 0, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#e0a100'; g.lineWidth = 2; g.stroke();
+      }
+    }
+    g.fillStyle = '#e6c79c'; g.fillRect(0, H - GROUND, W, GROUND);
+    g.fillStyle = '#7cc46a'; g.fillRect(0, H - GROUND, W, 10);
+    g.strokeStyle = 'rgba(160,110,60,.35)'; g.lineWidth = 3;
+    for (let x = -(scroll % 28); x < W; x += 28) { g.beginPath(); g.moveTo(x, H - GROUND + 22); g.lineTo(x + 14, H - GROUND + 40); g.stroke(); }
+    g.save();
+    g.translate(cat.x, cat.y);
+    g.rotate(Math.max(-0.5, Math.min(1.1, cat.vy / 700)));
+    if (img.complete && img.naturalWidth) g.drawImage(img, -26, -26, 52, 52);
+    else { g.fillStyle = '#f4a259'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill(); }
+    g.restore();
+    g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 6; g.textAlign = 'center';
+    g.font = '800 44px system-ui, sans-serif';
+    if (state !== 'ready') { g.strokeText(String(score), W / 2, 92); g.fillText(String(score), W / 2, 92); }
+    g.font = '700 18px system-ui, sans-serif'; g.textAlign = 'left'; g.lineWidth = 4;
+    g.strokeText(`🪙 ${coins}`, 16, 34); g.fillText(`🪙 ${coins}`, 16, 34);
+    if (state === 'ready') {
+      g.textAlign = 'center'; g.font = '800 30px system-ui, sans-serif'; g.lineWidth = 6;
+      g.strokeText('Mèo bay', W / 2, H * 0.24); g.fillText('Mèo bay', W / 2, H * 0.24);
+      g.font = '600 17px system-ui, sans-serif'; g.lineWidth = 4;
+      g.strokeText('Chạm để bay, nhặt xu giữa các cột', W / 2, H * 0.24 + 34); g.fillText('Chạm để bay, nhặt xu giữa các cột', W / 2, H * 0.24 + 34);
+    }
+  };
+  const step = (ts) => {
+    const dt = Math.min(0.033, last ? (ts - last) / 1000 : 0.016);
+    last = ts; tt += dt;
+    if (state === 'ready') { cat.y = H * 0.42 + Math.sin(tt * 3) * 8; scroll += 90 * dt; }
+    if (state === 'play') {
+      const sp = 165 + Math.min(80, score * 2.5);
+      scroll += sp * dt;
+      cat.vy = Math.min(720, cat.vy + 1500 * dt);
+      cat.y += cat.vy * dt;
+      for (const p of pipes) {
+        p.x -= sp * dt;
+        if (!p.passed && p.x + 64 < cat.x - R) { p.passed = true; score++; tone(880, 0.08, { vol: 0.05 }); }
+        if (p.coin && Math.hypot(cat.x - (p.x + 32), cat.y - p.y) < R + 13) { p.coin = false; coins++; SFX.coin(); }
+        if (hitPipe(p)) { end(); break; }
+      }
+      pipes = pipes.filter((p) => p.x > -80);
+      if (!pipes.length || pipes[pipes.length - 1].x < W - 230) spawn();
+      if (state === 'play' && (cat.y + R > H - GROUND || cat.y - R < -40)) { cat.y = Math.min(cat.y, H - GROUND - R); end(); }
+    }
+    if (state === 'over' && cat.y + R < H - GROUND) { cat.vy = Math.min(720, cat.vy + 1500 * dt); cat.y = Math.min(H - GROUND - R, cat.y + cat.vy * dt); }
+    draw();
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+  const onDown = (e) => { if (e.target.closest('.game-x, .game-msg')) return; e.preventDefault(); flap(); };
+  const onKey = (e) => { if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); flap(); } };
+  el.addEventListener('pointerdown', onDown);
+  window.addEventListener('keydown', onKey);
+  const close = () => {
+    cancelAnimationFrame(raf);
+    window.removeEventListener('resize', fit);
+    window.removeEventListener('keydown', onKey);
+    el.remove();
+    S.gameOn = false; S.gameClose = null;
+    renderPet();
+    petMusicStart();
+    const d = petNow();
+    if (d.fish.gone && (d.coins || 0) >= FISH_PRICE) setTimeout(() => petSay(`Đủ ${FISH_PRICE} xu rồi, mua cá mới đi 🐟`), 500);
+  };
+  S.gameClose = close;
+  el.querySelector('.game-x').onclick = close;
+  msg.onclick = (e) => { const b = e.target.closest('[data-g]'); if (!b) return; if (b.dataset.g === 'exit') close(); else reset(); };
+}
+
 function petRatesForm() {
   const r = petRates(S.pet);
   const idx = (v) => { let best = 0; PET_RATE_STEPS.forEach((x, i) => { if (Math.abs(x - v) < Math.abs(PET_RATE_STEPS[best] - v)) best = i; }); return best; };
@@ -2751,9 +3065,9 @@ function petRatesForm() {
 
 let stealing = null;
 function petStealTick() {
-  if (S.tab !== 'pet' || document.hidden || stealing || catching || talk || S.locked || overlayOpen() || !S.pet || !$('#pet-svg')) return;
+  if (S.tab !== 'pet' || document.hidden || stealing || catching || talk || S.gameOn || S.locked || overlayOpen() || !S.pet || !$('#pet-svg')) return;
   const d = petNow();
-  if (d.cat.sleeping) return;
+  if (d.cat.sleeping || d.fish.gone) return;
   const chance = 0.16 + (d.cat.hunger < 40 ? 0.14 : 0) + (d.fish.size > 60 ? 0.06 : 0);
   if (Math.random() < chance) petStealStart();
 }
@@ -2774,6 +3088,7 @@ function petStealStop() {
   const svg = $('#pet-svg');
   if (svg) svg.classList.remove('stealing');
   petAnim('busted', 900);
+  SFX.hiss();
   petFx('🙀', 30, 28);
   if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
   petSay(pick(['Ơ… bị bắt quả tang rồi 🙀', 'Mình chỉ ngắm cá thôi mà…', 'Hứ, lần sau sẽ nhanh hơn 😾', 'Đâu có, mình đâu có định ăn đâu…']));
@@ -2789,15 +3104,16 @@ async function petStealDone() {
   if (S.tab !== 'pet' || !svg) return;
   catching = true;
   petAnim('snatch', 1500);
+  SFX.splash(0.3); SFX.meow(1.1, 0.95);
   setTimeout(() => petFx('😋', 32, 34), 900);
   const name = petNow().fish.name;
   const now = Date.now();
   try {
     S.pet = await S.store.update('pet.json', (x) => {
-      if (!x || !x.cat || x.fish.gen !== gen) return undefined;
+      if (!x || !x.cat || x.fish.gone || x.fish.gen !== gen) return undefined;
       petSettle(x, now);
       x.cat.hunger = clamp(x.cat.hunger + 30);
-      x.fish = { name: x.fish.name, food: 70, size: 12, water: x.fish.water, gen: gen + 1, at: now };
+      x.fish = { ...x.fish, food: 0, size: 0, gone: true, at: now };
       x.catches = (x.catches || 0) + 1;
       x.lastCatch = { ts: now, gen, by: S.me, steal: true };
       x.log = [...(x.log || []), { by: 'cat', a: 'steal', ts: now }].slice(-10);
@@ -2810,8 +3126,7 @@ async function petStealDone() {
   catching = false;
   renderPet();
   petSay(pick([`Hehe, ăn mất ${name} rồi 😹`, 'Không ai cản nên mình ăn luôn nha 😼', 'Ngon ghê, lần sau nhớ canh mình đó']), 3200);
-  setTimeout(() => { petAnim('newfish', 1800); petFx('🫧', 75, 30, 4); }, 1200);
-  setTimeout(() => petSay('Bể có cá con mới rồi kìa 🐟'), 3600);
+  setTimeout(() => petSay('Bể trống rồi… chơi game kiếm xu mua cá mới nha 🐟', 3600), 3600);
 }
 
 let talk = null;
@@ -2991,18 +3306,22 @@ function renderPet() {
   const c = d.cat, f = d.fish;
   if (!$('#pet-root', view)) {
     view.innerHTML = `<div class="scroll" id="pet-root"><div class="list">
-      <div class="pet-scene card"><div class="pet-stage">${CAT_SVG}<div class="pet-need" id="pet-need"></div><div class="pet-say" id="pet-say"></div><div id="pet-fx"></div><button class="pet-mic ${talk ? 'on' : ''}" id="pet-mic" aria-label="Nói chuyện với mèo">${I.mic}</button></div></div>
+      <div class="pet-scene card"><div class="pet-stage">${CAT_SVG}<div class="pet-need" id="pet-need"></div><div class="pet-say" id="pet-say"></div><div id="pet-fx"></div><button class="pet-mic ${talk ? 'on' : ''}" id="pet-mic" aria-label="Nói chuyện với mèo">${I.mic}</button><button class="pet-snd" id="pet-snd" aria-label="Âm thanh">${sndOn() ? '🔊' : '🔇'}</button></div></div>
       <div class="pet-head"><button class="pet-name" id="pet-name"></button><span class="muted" id="pet-mood"></span></div>
       <div class="pet-actions" id="pet-actions">${PET_BTNS.map(([k, e, n]) => `<button class="pact" data-pa="${k}"><span>${e}</span><b>${n}</b></button>`).join('')}</div>
       <div class="card pet-stats" id="pet-stats"></div>
       <div class="card pet-ach" id="pet-ach"></div>
       <div class="card pet-decor" id="pet-decor"></div>
+      <div class="card pet-game" id="pet-game"></div>
     </div></div>`;
     view.onclick = (e) => {
       const b = e.target.closest('[data-pa]');
       if (b) { let a = b.dataset.pa; if (a === 'rename') return petRename(); if (a === 'sleep' && petNow().cat.sleeping) a = 'wake'; return petAction(a); }
       if (stealing && e.target.closest('#p-cat, #p-arm')) return petStealStop();
       if (e.target.closest('#pet-mic')) return petListenToggle();
+      if (e.target.closest('#pet-snd')) { LS.set('petSound', sndOn() ? 0 : 1); e.target.closest('#pet-snd').textContent = sndOn() ? '🔊' : '🔇'; if (sndOn()) { petMusicStart(); SFX.meow(); } else petMusicStop(); return; }
+      if (e.target.closest('[data-game]')) return openCatGame();
+      if (e.target.closest('[data-buy]')) return petBuyFish();
       if (e.target.closest('#p-cat')) { if (talk) return; return petAction('pet'); }
       if (e.target.closest('#p-tank') && petNow().fish.food <= 60) return petAction('fishfeed');
       if (e.target.closest('#pet-name')) return petRename();
@@ -3011,7 +3330,8 @@ function renderPet() {
       const bd = e.target.closest('[data-badge]');
       if (bd) { const b = BADGES.find((x) => x[0] === bd.dataset.badge); if (b) petSay(bd.classList.contains('got') ? `Huy hiệu ${b[1]} ${b[2]}, giỏi ghê 😻` : `Cố lên, còn huy hiệu ${b[2]} nữa đó`); }
     };
-    setTimeout(() => petSay(petGreet(petNow().cat)), 500);
+    setTimeout(() => { petSay(petGreet(petNow().cat)); if (!petNow().cat.sleeping) SFX.meow(0.1); }, 500);
+    petMusicStart();
   }
   const svg = $('#pet-svg');
   svg.classList.toggle('sleeping', !!c.sleeping);
@@ -3033,8 +3353,12 @@ function renderPet() {
   const fb = $('[data-pa="feed"]');
   if (fb) fb.innerHTML = `<span>🍗</span><b>Cho ăn</b><i class="pact-n ${kb ? '' : 'zero'}">${kb}</i>`;
   $('#pet-stats').innerHTML = `<div class="pet-col"><h4>${esc(c.name)}</h4>${petBar('No bụng', c.hunger)}${petBar('Vui vẻ', c.fun)}${petBar('Sạch sẽ', c.clean)}${petBar('Năng lượng', c.energy)}</div>
-    <div class="pet-col"><h4>${esc(f.name)}</h4>${petBar('No bụng', f.food, 'fish')}${petBar('Nước sạch', f.water, 'fish')}${petBar('Lớn', f.size, 'fish grow')}</div>
+    ${f.gone ? `<div class="pet-col"><h4>Bể cá</h4><div class="fish-empty">Bể đang trống</div>${petBar('Nước sạch', f.water, 'fish')}<button class="btn small buy-fish" data-buy="1">🐟 Mua cá · ${FISH_PRICE} xu</button></div>`
+    : `<div class="pet-col"><h4>${esc(f.name)}</h4>${petBar('No bụng', f.food, 'fish')}${petBar('Nước sạch', f.water, 'fish')}${petBar('Lớn', f.size, 'fish grow')}</div>`}
     <div class="kib-row"><span>🥫 <b>${kb}</b> gói hạt mèo</span><small>Thêm 1 gói sau ${kibNext(d)} tin nhắn</small><div class="kib-bar"><i style="width:${(10 - kibNext(d)) * 10}%"></i></div></div>`;
+  svg.classList.toggle('nofish', !!f.gone);
+  const gb = d.gameBest || null;
+  $('#pet-game').innerHTML = `<div class="game-l"><b>🎮 Game</b><span>Mèo bay${gb ? ` · Kỷ lục ${gb.score} của ${esc(nameOf(gb.by))}` : ''}</span></div><div class="game-r"><span class="coins">🪙 ${d.coins || 0} xu</span><button class="btn small" data-game="1">Chơi</button></div>`;
   const pg = petProgress(d);
   DECOR.forEach(([id]) => svg.classList.toggle('d-' + id, decorOn(d, id)));
   const earned = BADGES.filter((b) => b[3](pg));
@@ -3163,7 +3487,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.2</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.3</p>
   </div></div>`;
   const bgm = $('#bgmode');
   if (bgm) bgm.onclick = async (e) => {
@@ -3454,6 +3778,7 @@ function changePassword() {
 
 function handleBack() {
   if (S.locked) return true;
+  if (S.gameOn && S.gameClose) { S.gameClose(); return true; }
   if (rec) { stopRecording(false); return true; }
   if (overlayOpen()) { closeOverlay(); return true; }
   if (S.picker) { S.picker = null; renderPicker(); return true; }
