@@ -631,3 +631,11 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .busted #p-cat { animation: pjump .22s 2 alternate ease-out; }
 @keyframes pjump { to { transform: translateY(-12px); } }
 .busted .p-eyes-open { transform: scale(1.15); transform-box: fill-box; transform-origin: center; }
+
+.pact { position: relative; }
+.pact-n { position: absolute; top: 6px; right: 8px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 12px; font-style: normal; font-weight: 700; display: grid; place-items: center; }
+.pact-n.zero { background: var(--danger); }
+.kib-row { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 4px 10px; padding-top: 12px; border-top: 1px solid var(--line, rgba(127,127,127,.15)); font-size: 14px; }
+.kib-row small { color: var(--muted); text-align: right; }
+.kib-bar { grid-column: 1 / -1; height: 6px; border-radius: 99px; background: rgba(127,127,127,.15); overflow: hidden; }
+.kib-bar i { display: block; height: 100%; background: #f5a524; border-radius: 99px; }
