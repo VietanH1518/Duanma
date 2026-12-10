@@ -781,6 +781,7 @@ function switchTab(tab) {
 
 function renderAll() {
   if (!$('#view')) return;
+  if (S.tab !== 'pet') { if (talk) petListenStop(); if (stealing) { clearTimeout(stealing.t); stealing = null; } }
   saveCache();
   syncReminders();
   $$('#tabbar [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === S.tab));
@@ -2325,6 +2326,7 @@ const clamp = (v) => Math.max(0, Math.min(100, v));
 const PET_ACT = {
   feed: 'cho mèo ăn', pet: 'vuốt mèo', bath: 'tắm cho mèo', play: 'chơi với mèo', sleep: 'cho mèo đi ngủ', wake: 'đánh thức mèo',
   fishfeed: 'cho cá ăn', water: 'thay nước bể cá', catch: 'bắt được cá', rename: 'đổi tên', decor: 'trang trí',
+  rates: 'chỉnh tốc độ thú cưng', guard: 'ngăn mèo bắt trộm cá', steal: 'để mèo bắt trộm cá',
 };
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 function petStreak(d) {
@@ -2371,17 +2373,26 @@ function petDefault(now = Date.now()) {
   };
 }
 
+const PET_RATE_DEF = { hunger: 1, fun: 1, clean: 1, sleep: 1, food: 1, water: 1, grow: 1 };
+const PET_RATE_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+const PET_RATE_UI = [
+  ['Mèo', [['hunger', 'Đói bụng'], ['fun', 'Buồn chán'], ['clean', 'Bẩn đi'], ['sleep', 'Hồi năng lượng khi ngủ']]],
+  ['Cá', [['food', 'Đói bụng'], ['water', 'Nước bẩn đi'], ['grow', 'Lớn lên mỗi lần ăn']]],
+];
+const petRates = (d) => ({ ...PET_RATE_DEF, ...((d && d.rates) || {}) });
+
 function petSettle(d, now = Date.now()) {
   const c = d.cat, f = d.fish;
+  const r = petRates(d);
   const h = Math.max(0, (now - (c.at || now)) / 3600000);
   if (c.sleeping) {
-    c.hunger = clamp(c.hunger - 2 * h); c.fun = clamp(c.fun - 1 * h); c.clean = clamp(c.clean - 1 * h); c.energy = clamp(c.energy + 14 * h);
+    c.hunger = clamp(c.hunger - 2 * r.hunger * h); c.fun = clamp(c.fun - 1 * r.fun * h); c.clean = clamp(c.clean - 1 * r.clean * h); c.energy = clamp(c.energy + 14 * r.sleep * h);
   } else {
-    c.hunger = clamp(c.hunger - 5 * h); c.fun = clamp(c.fun - 4 * h); c.clean = clamp(c.clean - 1.5 * h); c.energy = clamp(c.energy - 4 * h);
+    c.hunger = clamp(c.hunger - 5 * r.hunger * h); c.fun = clamp(c.fun - 4 * r.fun * h); c.clean = clamp(c.clean - 1.5 * r.clean * h); c.energy = clamp(c.energy - 4 * h);
   }
   c.at = now;
   const hf = Math.max(0, (now - (f.at || now)) / 3600000);
-  f.food = clamp(f.food - 6 * hf); f.water = clamp(f.water - 2 * hf);
+  f.food = clamp(f.food - 6 * r.food * hf); f.water = clamp(f.water - 2 * r.water * hf);
   f.at = now;
   return d;
 }
@@ -2455,6 +2466,8 @@ const CAT_SVG = `
       <path d="M111 121h8l-4 5z" class="p-nose"/>
       <path d="M115 126q-3 6-8 3M115 126q3 6 8 3" class="p-line p-mouth-ok"/>
       <path d="M108 132q7-6 14 0" class="p-line p-mouth-sad"/>
+      <ellipse cx="115" cy="131" rx="6" ry="1" class="p-mouth-talk" id="p-mouth-talk"/>
+      <g class="p-listen"><path d="M154 90q6 8 0 16M161 85q10 13 0 26M168 80q14 18 0 36"/></g>
       <path d="M78 118l-20-4M78 124h-20M152 118l20-4M152 124h20" class="p-whisker"/>
       <g class="p-dirt"><circle cx="100" cy="96" r="3"/><circle cx="133" cy="130" r="2.6"/></g>
       <g class="dec dec-bow" transform="translate(138 82)"><path d="M0 0l-11-8v16zM0 0l11-8v16z" fill="#ff6fa5"/><circle r="3.6" fill="#ff3d87"/></g>
@@ -2466,6 +2479,7 @@ const CAT_SVG = `
     <g class="p-stink"><path d="M70 150q-6-8 0-16t0-16M160 140q6-8 0-16t0-16" /></g>
     <g class="p-foam"><circle cx="96" cy="88" r="10"/><circle cx="112" cy="80" r="12"/><circle cx="130" cy="86" r="10"/><circle cx="84" cy="160" r="11"/><circle cx="146" cy="168" r="12"/><circle cx="108" cy="150" r="9"/><circle cx="126" cy="196" r="9"/></g>
   </g>
+  <g id="p-arm"><path d="M148 170C172 150 192 126 226 106" pathLength="100" class="p-armp"/><g class="p-claw"><path d="M224 100l6-5M228 104l7-3M228 109l7 0" /></g></g>
   <rect width="360" height="260" class="p-night"/>
   <g class="p-zzz"><text x="150" y="76">z</text><text x="162" y="62">z</text><text x="176" y="46">Z</text></g>
 </svg>`;
@@ -2516,6 +2530,8 @@ const PET_REMOTE = {
   feed: 'vừa cho mình ăn đó', pet: 'vừa vuốt ve mình', bath: 'vừa tắm cho mình', play: 'vừa chơi với mình',
   sleep: 'vừa cho mình đi ngủ', wake: 'vừa đánh thức mình', fishfeed: 'vừa cho cá ăn', water: 'vừa thay nước bể cá', rename: 'vừa đặt tên mới',
   decor: 'vừa trang trí lại cho mình nè ✨',
+  rates: 'vừa chỉnh lại tốc độ của mình và cá',
+  guard: 'vừa ngăn mình bắt trộm cá 😿',
 };
 
 function petSay(text, ms = 3200) {
@@ -2601,7 +2617,7 @@ function petAction(a) {
     play: (x) => { x.cat.fun = clamp(x.cat.fun + 25); x.cat.energy = clamp(x.cat.energy - 12); x.cat.hunger = clamp(x.cat.hunger - 5); },
     sleep: (x) => { x.cat.sleeping = true; },
     wake: (x) => { x.cat.sleeping = false; },
-    fishfeed: (x) => { x.fish.food = clamp(x.fish.food + 45); x.fish.size = Math.min(PET_MAX_FISH, x.fish.size + (x.fish.water >= 40 ? 12 : 4)); },
+    fishfeed: (x) => { x.fish.food = clamp(x.fish.food + 45); x.fish.size = Math.min(PET_MAX_FISH, x.fish.size + (x.fish.water >= 40 ? 12 : 4) * petRates(x).grow); },
     water: (x) => { x.fish.water = 100; },
   };
   petPlay(a);
@@ -2615,7 +2631,7 @@ async function mutatePet(fn, act, local = true) {
     d = d && d.cat ? d : petDefault(now);
     petSettle(d, now);
     fn(d);
-    if (!['rename', 'decor'].includes(act)) {
+    if (!['rename', 'decor', 'rates', 'steal'].includes(act)) {
       d.acts = (d.acts || 0) + 1;
       const k = ymd(new Date(now));
       const days = d.days || [];
@@ -2667,6 +2683,200 @@ async function petCheckCatch() {
   renderPet();
 }
 
+function petRatesForm() {
+  const r = petRates(S.pet);
+  const idx = (v) => { let best = 0; PET_RATE_STEPS.forEach((x, i) => { if (Math.abs(x - v) < Math.abs(PET_RATE_STEPS[best] - v)) best = i; }); return best; };
+  const fmt = (v) => `x${String(v).replace('.', ',')}`;
+  openSheet(`<h3>Tốc độ thú cưng</h3>
+    ${PET_RATE_UI.map(([g, rows]) => `<div class="rate-g">${g}</div>${rows.map(([k, n]) => `<div class="rate-row"><span>${n}</span><input type="range" min="0" max="${PET_RATE_STEPS.length - 1}" step="1" value="${idx(r[k])}" data-rate="${k}"><b id="rv-${k}">${fmt(r[k])}</b></div>`).join('')}`).join('')}
+    <div class="actions"><button class="btn ghost" id="rdef">Mặc định</button><button class="btn" id="save">Lưu</button></div>`, (sh, close) => {
+    sh.addEventListener('input', (e) => { const i = e.target.closest('[data-rate]'); if (i) $(`#rv-${i.dataset.rate}`, sh).textContent = fmt(PET_RATE_STEPS[+i.value]); });
+    $('#rdef', sh).onclick = () => $$('[data-rate]', sh).forEach((i) => { i.value = idx(1); $(`#rv-${i.dataset.rate}`, sh).textContent = fmt(1); });
+    $('#save', sh).onclick = () => {
+      const vals = {};
+      $$('[data-rate]', sh).forEach((i) => { vals[i.dataset.rate] = PET_RATE_STEPS[+i.value]; });
+      close();
+      mutatePet((x) => { x.rates = vals; }, 'rates');
+      petSay(pick(['Đã nhớ tốc độ mới rồi meo', 'Được luôn, cứ thế mà chăm nha 😸']));
+    };
+  });
+}
+
+let stealing = null;
+function petStealTick() {
+  if (S.tab !== 'pet' || document.hidden || stealing || catching || talk || S.locked || overlayOpen() || !S.pet || !$('#pet-svg')) return;
+  const d = petNow();
+  if (d.cat.sleeping) return;
+  const chance = 0.16 + (d.cat.hunger < 40 ? 0.14 : 0) + (d.fish.size > 60 ? 0.06 : 0);
+  if (Math.random() < chance) petStealStart();
+}
+setInterval(petStealTick, 20000);
+
+function petStealStart() {
+  const svg = $('#pet-svg');
+  if (!svg || stealing) return;
+  stealing = { gen: petNow().fish.gen, t: setTimeout(petStealDone, 5000) };
+  svg.classList.add('stealing');
+  setTimeout(() => { if (stealing) petSay(pick(['Cá ơi… lại đây nào 😼', 'Suỵt… không ai thấy đâu', 'Chỉ nếm thử một miếng thôi…', 'Nhìn ngon quá đi mất…']), 2600); }, 300);
+}
+
+function petStealStop() {
+  if (!stealing) return;
+  clearTimeout(stealing.t);
+  stealing = null;
+  const svg = $('#pet-svg');
+  if (svg) svg.classList.remove('stealing');
+  petAnim('busted', 900);
+  petFx('🙀', 30, 28);
+  if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+  petSay(pick(['Ơ… bị bắt quả tang rồi 🙀', 'Mình chỉ ngắm cá thôi mà…', 'Hứ, lần sau sẽ nhanh hơn 😾', 'Đâu có, mình đâu có định ăn đâu…']));
+  mutatePet(() => {}, 'guard');
+}
+
+async function petStealDone() {
+  if (!stealing) return;
+  const { gen } = stealing;
+  stealing = null;
+  const svg = $('#pet-svg');
+  if (svg) svg.classList.remove('stealing');
+  if (S.tab !== 'pet' || !svg) return;
+  catching = true;
+  petAnim('snatch', 1500);
+  setTimeout(() => petFx('😋', 32, 34), 900);
+  const name = petNow().fish.name;
+  const now = Date.now();
+  try {
+    S.pet = await S.store.update('pet.json', (x) => {
+      if (!x || !x.cat || x.fish.gen !== gen) return undefined;
+      petSettle(x, now);
+      x.cat.hunger = clamp(x.cat.hunger + 30);
+      x.fish = { name: x.fish.name, food: 70, size: 12, water: x.fish.water, gen: gen + 1, at: now };
+      x.catches = (x.catches || 0) + 1;
+      x.lastCatch = { ts: now, gen, by: S.me, steal: true };
+      x.log = [...(x.log || []), { by: 'cat', a: 'steal', ts: now }].slice(-10);
+      return x;
+    }, null, `Thú cưng: ${petNow().cat.name} bắt trộm cá`) || S.pet;
+    S.petSha = S.store.files.get('pet.json');
+    LS.set('catchSeen', now);
+  } catch (e) { console.warn(e); }
+  await sleep(1500);
+  catching = false;
+  renderPet();
+  petSay(pick([`Hehe, ăn mất ${name} rồi 😹`, 'Không ai cản nên mình ăn luôn nha 😼', 'Ngon ghê, lần sau nhớ canh mình đó']), 3200);
+  setTimeout(() => { petAnim('newfish', 1800); petFx('🫧', 75, 30, 4); }, 1200);
+  setTimeout(() => petSay('Bể có cá con mới rồi kìa 🐟'), 3600);
+}
+
+let talk = null;
+async function petListenToggle() {
+  if (talk) return petListenStop();
+  if (petNow().cat.sleeping) return petSay('Khò khò… đánh thức mình dậy đã nha');
+  if (stealing) petStealStop();
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch { return petSay('Mình chưa được dùng micro, cho phép giúp mình nha'); }
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  try { await ac.resume(); } catch {}
+  const src = ac.createMediaStreamSource(stream);
+  const proc = ac.createScriptProcessor(2048, 1, 1);
+  const mute = ac.createGain();
+  mute.gain.value = 0;
+  src.connect(proc); proc.connect(mute); mute.connect(ac.destination);
+  const t = { stream, ac, src, proc, mute, state: 'wait', chunks: [], pre: [], silent: 0, idleSince: Date.now(), noise: 0.008, raf: 0 };
+  talk = t;
+  proc.onaudioprocess = (e) => petHear(t, e.inputBuffer.getChannelData(0));
+  const svg = $('#pet-svg');
+  if (svg) svg.classList.add('listening');
+  const b = $('#pet-mic');
+  if (b) b.classList.add('on');
+  petSay(pick(['Nói gì đi, mình nghe nè 👂', 'Mình đang vểnh tai nghe đây', 'Nói đi, mình nhại lại cho nghe']), 2200);
+}
+
+function petHear(t, buf) {
+  if (talk !== t || t.state === 'play') return;
+  let sum = 0;
+  for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+  const rms = Math.sqrt(sum / buf.length);
+  const copy = new Float32Array(buf);
+  const thr = Math.max(0.018, t.noise * 3);
+  const sec = buf.length / t.ac.sampleRate;
+  const svg = $('#pet-svg');
+  if (t.state === 'wait') {
+    t.pre.push(copy);
+    if (t.pre.length > 6) t.pre.shift();
+    if (rms > thr) {
+      t.state = 'rec'; t.chunks = [...t.pre]; t.silent = 0;
+      if (svg) svg.classList.add('hearing');
+    } else {
+      t.noise = t.noise * 0.95 + rms * 0.05;
+      if (Date.now() - t.idleSince > 25000) petListenStop(true);
+    }
+  } else if (t.state === 'rec') {
+    t.chunks.push(copy);
+    t.silent = rms < thr * 0.7 ? t.silent + sec : 0;
+    if (t.silent > 0.8 || t.chunks.length * sec > 10) petRepeat(t);
+  }
+}
+
+function petRepeat(t) {
+  t.state = 'play';
+  const svg = $('#pet-svg');
+  if (svg) svg.classList.remove('hearing');
+  const sr = t.ac.sampleRate;
+  const total = t.chunks.reduce((n, c) => n + c.length, 0) - Math.floor(t.silent * sr * 0.8);
+  if (total < sr * 0.35) { t.state = 'wait'; t.pre = []; t.chunks = []; return; }
+  const ab = t.ac.createBuffer(1, total, sr);
+  const ch = ab.getChannelData(0);
+  let o = 0;
+  for (const c of t.chunks) { const n = Math.min(c.length, total - o); if (n <= 0) break; ch.set(c.subarray(0, n), o); o += n; }
+  let peak = 0;
+  for (let i = 0; i < total; i++) peak = Math.max(peak, Math.abs(ch[i]));
+  if (peak > 0) { const g = Math.min(6, 0.92 / peak); for (let i = 0; i < total; i++) ch[i] *= g; }
+  const s = t.ac.createBufferSource();
+  s.buffer = ab;
+  s.playbackRate.value = 1.55;
+  const an = t.ac.createAnalyser();
+  an.fftSize = 512;
+  s.connect(an); an.connect(t.ac.destination);
+  if (svg) svg.classList.add('talking');
+  const mouth = $('#p-mouth-talk');
+  const data = new Uint8Array(an.fftSize);
+  const loop = () => {
+    an.getByteTimeDomainData(data);
+    let q = 0;
+    for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; q += v * v; }
+    const lv = Math.min(1, Math.sqrt(q / data.length) * 5);
+    if (mouth) mouth.setAttribute('ry', (1 + lv * 7).toFixed(2));
+    t.raf = requestAnimationFrame(loop);
+  };
+  loop();
+  s.onended = () => {
+    cancelAnimationFrame(t.raf);
+    if (mouth) mouth.setAttribute('ry', '1');
+    const sv = $('#pet-svg');
+    if (sv) sv.classList.remove('talking');
+    t.chunks = []; t.pre = [];
+    setTimeout(() => { if (talk === t) { t.state = 'wait'; t.idleSince = Date.now(); } }, 350);
+  };
+  s.start();
+}
+
+function petListenStop(idle) {
+  const t = talk;
+  if (!t) return;
+  talk = null;
+  cancelAnimationFrame(t.raf);
+  try { t.proc.onaudioprocess = null; t.src.disconnect(); t.proc.disconnect(); } catch {}
+  t.stream.getTracks().forEach((x) => x.stop());
+  t.ac.close().catch(() => {});
+  const svg = $('#pet-svg');
+  if (svg) svg.classList.remove('listening', 'hearing', 'talking');
+  const b = $('#pet-mic');
+  if (b) b.classList.remove('on');
+  if (idle) petSay('Không nghe ai nói nữa, mình nghỉ tai chút nha');
+}
+
 function petDecor(id) {
   const it = DECOR.find((x) => x[0] === id);
   if (!it) return;
@@ -2710,8 +2920,8 @@ function renderPet() {
   const c = d.cat, f = d.fish;
   if (!$('#pet-root', view)) {
     view.innerHTML = `<div class="scroll" id="pet-root"><div class="list">
-      <div class="pet-scene card"><div class="pet-stage">${CAT_SVG}<div class="pet-need" id="pet-need"></div><div class="pet-say" id="pet-say"></div><div id="pet-fx"></div></div></div>
-      <div class="pet-head"><button class="pet-name" id="pet-name"></button><span class="muted" id="pet-mood"></span></div>
+      <div class="pet-scene card"><div class="pet-stage">${CAT_SVG}<div class="pet-need" id="pet-need"></div><div class="pet-say" id="pet-say"></div><div id="pet-fx"></div><button class="pet-mic ${talk ? 'on' : ''}" id="pet-mic" aria-label="Nói chuyện với mèo">${I.mic}</button></div></div>
+      <div class="pet-head"><button class="pet-name" id="pet-name"></button><span class="muted" id="pet-mood"></span><button class="icon-btn pet-gear" id="pet-gear" aria-label="Tốc độ">${I.gear}</button></div>
       <div class="pet-actions" id="pet-actions">${PET_BTNS.map(([k, e, n]) => `<button class="pact" data-pa="${k}"><span>${e}</span><b>${n}</b></button>`).join('')}</div>
       <div class="card pet-stats" id="pet-stats"></div>
       <div class="card pet-ach" id="pet-ach"></div>
@@ -2720,7 +2930,10 @@ function renderPet() {
     view.onclick = (e) => {
       const b = e.target.closest('[data-pa]');
       if (b) { let a = b.dataset.pa; if (a === 'rename') return petRename(); if (a === 'sleep' && petNow().cat.sleeping) a = 'wake'; return petAction(a); }
-      if (e.target.closest('#p-cat')) return petAction('pet');
+      if (stealing && e.target.closest('#p-cat, #p-arm')) return petStealStop();
+      if (e.target.closest('#pet-mic')) return petListenToggle();
+      if (e.target.closest('#pet-gear')) return petRatesForm();
+      if (e.target.closest('#p-cat')) { if (talk) return; return petAction('pet'); }
       if (e.target.closest('#p-tank') && petNow().fish.food <= 60) return petAction('fishfeed');
       if (e.target.closest('#pet-name')) return petRename();
       const dc = e.target.closest('[data-dec]');
@@ -2875,7 +3088,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.0</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.1</p>
   </div></div>`;
   const bgm = $('#bgmode');
   if (bgm) bgm.onclick = async (e) => {

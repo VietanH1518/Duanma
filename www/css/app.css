@@ -583,3 +583,51 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .dec-item.on { box-shadow: inset 0 0 0 2px var(--accent); }
 .dec-item.on small { color: var(--accent); font-weight: 600; }
 .dec-item.locked span { filter: grayscale(1); opacity: .5; }
+
+.pet-head { align-items: center; }
+.pet-head #pet-mood { flex: 1; text-align: right; }
+.pet-gear { width: 34px; height: 34px; flex: none; color: var(--muted); }
+.pet-gear svg { width: 20px; height: 20px; }
+.pet-mic { position: absolute; right: 3%; bottom: 4%; width: 46px; height: 46px; border-radius: 99px; background: var(--surface); box-shadow: var(--shadow); color: var(--accent); display: grid; place-items: center; z-index: 3; }
+.pet-mic svg { width: 22px; height: 22px; }
+.pet-mic.on { background: var(--accent); color: #fff; animation: pmic 1.4s infinite; }
+@keyframes pmic { 0% { box-shadow: 0 0 0 0 rgba(47,107,255,.5); } 100% { box-shadow: 0 0 0 16px rgba(47,107,255,0); } }
+.rate-g { font-weight: 700; margin: 12px 0 2px; }
+.rate-row { display: grid; grid-template-columns: 1fr 120px 44px; align-items: center; gap: 10px; padding: 6px 0; font-size: 14px; }
+.rate-row input { width: 100%; accent-color: var(--accent); }
+.rate-row b { text-align: right; font-variant-numeric: tabular-nums; }
+.p-mouth-talk { fill: #7a2e2e; opacity: 0; }
+.talking .p-mouth-talk { opacity: 1; }
+.talking .p-mouth-ok, .talking .p-mouth-sad { opacity: 0; }
+.p-listen path { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; opacity: 0; }
+.listening .p-listen path { animation: plisten 1.6s infinite; }
+.hearing .p-listen path { animation-duration: .7s; }
+.listening .p-listen path:nth-child(2) { animation-delay: .2s; }
+.listening .p-listen path:nth-child(3) { animation-delay: .4s; }
+@keyframes plisten { 0% { opacity: 0; } 40% { opacity: .9; } 100% { opacity: 0; } }
+.listening .p-head { transform: rotate(-7deg); transition: transform .4s; }
+.talking .p-head { animation: ptalk .25s infinite alternate; }
+@keyframes ptalk { from { transform: rotate(-3deg); } to { transform: rotate(3deg) translateY(-1px); } }
+#p-arm { pointer-events: none; }
+.p-armp { fill: none; stroke: #f4a259; stroke-width: 13; stroke-linecap: round; stroke-dasharray: 100 120; stroke-dashoffset: 100; opacity: 0; }
+.p-claw { fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; opacity: 0; }
+.stealing #p-arm, .snatch #p-arm { pointer-events: auto; }
+.stealing .p-armp { opacity: 1; animation: preach 5s ease-in-out forwards; }
+.stealing .p-claw { animation: pclaw 5s forwards; }
+@keyframes preach { 0% { stroke-dashoffset: 100; } 22% { stroke-dashoffset: 58; } 38% { stroke-dashoffset: 66; } 66% { stroke-dashoffset: 18; } 80% { stroke-dashoffset: 26; } 100% { stroke-dashoffset: 0; } }
+@keyframes pclaw { 0%, 92% { opacity: 0; } 100% { opacity: 1; } }
+.stealing .p-head { animation: psneak 5s ease-in-out forwards; }
+@keyframes psneak { 0% { transform: none; } 30%, 100% { transform: rotate(9deg) translateX(5px); } }
+.stealing .p-blink { animation: none; transform: scaleY(.5); }
+.stealing .p-tail { animation-duration: .5s; }
+.stealing .p-drop { animation: pshiver .16s infinite alternate; }
+@keyframes pshiver { from { transform: translateX(-2px); } to { transform: translateX(2px); } }
+.snatch .p-armp { opacity: 1; animation: pretract 1.2s ease-in forwards; }
+@keyframes pretract { 0%, 25% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 100; } }
+.snatch .p-swim { animation: pgone2 1.5s forwards; }
+@keyframes pgone2 { 0%, 20% { opacity: 1; } 35%, 100% { opacity: 0; } }
+.busted .p-armp { opacity: 1; animation: pretract2 .45s ease-in forwards; }
+@keyframes pretract2 { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 100; } }
+.busted #p-cat { animation: pjump .22s 2 alternate ease-out; }
+@keyframes pjump { to { transform: translateY(-12px); } }
+.busted .p-eyes-open { transform: scale(1.15); transform-box: fill-box; transform-origin: center; }

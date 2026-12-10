@@ -44,6 +44,9 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Đặt tên cho mèo và cá
 - Chuỗi ngày chăm liên tục, điểm và 12 huy hiệu
 - Đồ trang trí cho mèo, bể cá và căn phòng, mở khoá bằng điểm chăm sóc và số việc đã xong
+- Chỉnh tốc độ đói, buồn chán, bẩn, hồi năng lượng của mèo và tốc độ đói, nước bẩn, lớn của cá
+- Khi đang mở tab Thú cưng, mèo thỉnh thoảng lén vươn tay bắt trộm cá, bấm vào mèo để ngăn lại
+- Bấm nút micro, mèo vểnh tai nghe rồi nhại lại bằng giọng cao
 
 **Khác**
 - Tên hiển thị của hai người đổi được bất cứ lúc nào trong Cài đặt
