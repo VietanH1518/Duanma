@@ -9,6 +9,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const pad = (n) => String(n).padStart(2, '0');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const LS = {
   get: (k, d = null) => { try { const v = localStorage.getItem('duanma_' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set: (k, v) => localStorage.setItem('duanma_' + k, JSON.stringify(v)),
@@ -24,6 +25,7 @@ const UIDS = ['u1', 'u2'];
 const BG = isNative && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('BgSync') : null;
 
 const I = {
+  paw: '<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="16.5" rx="5.2" ry="4.3"/><ellipse cx="5.6" cy="11" rx="2.2" ry="2.8"/><ellipse cx="18.4" cy="11" rx="2.2" ry="2.8"/><ellipse cx="9" cy="6.6" rx="2.1" ry="2.8"/><ellipse cx="15" cy="6.6" rx="2.1" ry="2.8"/></svg>',
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
   playf: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.4-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg>',
@@ -125,6 +127,7 @@ const S = {
   openProject: null, filter: 'all', projView: 'tasks',
   stories: {}, storyShas: {}, storyQ: new Map(),
   replyTo: null, picker: null, pickerTab: 'emoji',
+  pet: null, petSha: null,
   gifs: [], gifSha: null, prefs: {}, prefsSha: null, gifRes: null, gifErr: '', gifSaved: false,
   online: true, lastSync: 0, syncing: false, ready: false,
   notifiedTs: 0,
@@ -162,10 +165,10 @@ const brand = (title, sub) => `<div class="logo">${I.logo}</div><h1>${title}</h1
 
 function renderWelcome() {
   authShell(`
-    ${brand(APP, 'Nhắn tin và quản lý dự án chung.')}
-    <button class="choice" data-go="import"><span class="em">${I.key}</span><span><b>Nhập mã cấu hình</b><small>Đã có mã từ người cùng dùng</small></span></button>
-    <button class="choice" data-go="create"><span class="em">${I.tool}</span><span><b>Thiết lập mới</b><small>Kết nối kho dữ liệu GitHub</small></span></button>
-    <button class="choice" data-go="demo"><span class="em">${I.play}</span><span><b>Dùng thử</b><small>Dữ liệu lưu trên thiết bị này</small></span></button>
+    ${brand(APP)}
+    <button class="choice" data-go="import"><span class="em">${I.key}</span><span><b>Nhập mã cấu hình</b></span></button>
+    <button class="choice" data-go="create"><span class="em">${I.tool}</span><span><b>Thiết lập mới</b></span></button>
+    <button class="choice" data-go="demo"><span class="em">${I.play}</span><span><b>Dùng thử</b></span></button>
   `);
   root.onclick = (e) => {
     const b = e.target.closest('[data-go]');
@@ -210,7 +213,7 @@ function renderCreate() {
   authShell(`
     <button class="icon-btn" id="bk">${I.back}</button>
     <h1>Thiết lập mới</h1>
-    <p class="sub">Chỉ một người cần làm bước này. <button class="link" id="guide">Cách lấy token</button></p>
+    <p class="sub"><button class="link" id="guide">Cách lấy token</button></p>
     <div class="row">
       <label class="field"><span>Tài khoản GitHub</span><input class="input" id="owner" placeholder="ten-tai-khoan" autocapitalize="off" autocomplete="off"></label>
       <label class="field"><span>Tên repo</span><input class="input" id="repo" placeholder="duanma-data" autocapitalize="off" autocomplete="off"></label>
@@ -220,7 +223,7 @@ function renderCreate() {
       <label class="field"><span>Tên người thứ nhất</span><input class="input" id="u1" placeholder="Minh"></label>
       <label class="field"><span>Tên người thứ hai</span><input class="input" id="u2" placeholder="Lan"></label>
     </div>
-    <label class="field"><span>Mật khẩu chung</span><input class="input" id="pw" type="password" autocomplete="new-password" placeholder="Ít nhất 8 ký tự"></label>
+    <label class="field"><span>Mật khẩu chung</span><input class="input" id="pw" type="password" autocomplete="new-password"></label>
     <label class="field"><span>Nhập lại mật khẩu</span><input class="input" id="pw2" type="password" autocomplete="new-password"></label>
     <div class="err" id="err"></div>
     <button class="btn block" id="ok">Tạo mã cấu hình</button>
@@ -258,7 +261,7 @@ function renderCreate() {
 
 function renderCodeShare(code, next) {
   authShell(`
-    ${brand('Đã tạo mã cấu hình', 'Gửi mã này và mật khẩu chung cho người còn lại.')}
+    ${brand('Đã tạo mã cấu hình')}
     <div class="code-box" id="cb">${esc(code)}</div>
     <div class="row" style="margin:12px 0 18px"><button class="btn ghost" id="cp">Sao chép mã</button>${navigator.share ? '<button class="btn ghost" id="sh">Chia sẻ</button>' : ''}</div>
     <button class="btn block" id="ok">Vào ứng dụng</button>
@@ -349,6 +352,7 @@ function saveCache() {
       members: S.members, membersSha: S.membersSha,
       reads: S.reads, readShas: S.readShas,
       stories: S.stories, storyShas: S.storyShas,
+      pet: S.pet, petSha: S.petSha,
       gifs: S.gifs, gifSha: S.gifSha, prefs: S.prefs, prefsSha: S.prefsSha,
       pending,
     });
@@ -367,6 +371,7 @@ async function restoreCache() {
   S.members = c.members || {}; S.membersSha = c.membersSha;
   S.reads = c.reads || {}; S.readShas = c.readShas || {};
   S.stories = c.stories || {}; S.storyShas = c.storyShas || {};
+  S.pet = c.pet || null; S.petSha = c.petSha;
   S.gifs = c.gifs || []; S.gifSha = c.gifSha; S.prefs = c.prefs || {}; S.prefsSha = c.prefsSha;
   for (const p of c.pending || []) {
     const q = { ...p, status: 'sending' };
@@ -378,6 +383,7 @@ async function restoreCache() {
   blobs.push([S.projSha, S.projects], [S.stickSha, S.stickers], [S.membersSha, S.members]);
   for (const pid of Object.keys(S.stories)) blobs.push([S.storyShas[pid], S.stories[pid]]);
   blobs.push([S.gifSha, S.gifs], [S.prefsSha, S.prefs]);
+  if (S.pet) blobs.push([S.petSha, S.pet]);
   S.store.seed(c.store, blobs);
   S.lastSync = c.at;
   return true;
@@ -529,6 +535,7 @@ async function sync(force = false) {
     }
     watch('members.json', 'membersSha', {}, (d) => { S.members = d; });
     watch('gifs.json', 'gifSha', [], (d) => { S.gifs = d; });
+    watch('pet.json', 'petSha', null, (d) => { S.pet = d; });
     watch('prefs.json', 'prefsSha', {}, (d) => { S.prefs = d; });
     const storyIds = new Set(Object.values(S.stories).flat().map((x) => x.id));
     const seenP = new Set();
@@ -644,6 +651,7 @@ function renderShell() {
     <nav class="tabbar" id="tabbar">
       <button data-tab="chat">${I.chat}<span>Tin nhắn</span><span class="badge hidden" id="badge"></span></button>
       <button data-tab="projects">${I.list}<span>Dự án</span></button>
+      <button data-tab="pet">${I.paw}<span>Thú cưng</span></button>
       <button data-tab="settings">${I.gear}<span>Cài đặt</span></button>
     </nav>`;
   $('#tabbar').onclick = (e) => {
@@ -671,6 +679,7 @@ function renderAll() {
   renderTopbar();
   if (S.tab === 'chat') renderChat();
   else if (S.tab === 'projects') renderProjects();
+  else if (S.tab === 'pet') renderPet();
   else renderSettings();
   updateBadge();
 }
@@ -696,7 +705,7 @@ function renderTopbar() {
       <div class="title"><b>${esc(p ? (p.emoji || '📁') + ' ' + p.name : 'Dự án')}</b><small>${status}</small></div>
       <button class="icon-btn" id="tb-more">${I.more}</button>`;
   } else {
-    tb.innerHTML = `<div class="title"><b>${S.tab === 'projects' ? 'Dự án' : 'Cài đặt'}</b><small>${status}</small></div>
+    tb.innerHTML = `<div class="title"><b>${{ projects: 'Dự án', pet: 'Thú cưng' }[S.tab] || 'Cài đặt'}</b><small>${status}</small></div>
       <button class="icon-btn" id="tb-sync" title="Đồng bộ">${I.sync}</button>`;
   }
   const sb = $('#tb-sync');
@@ -740,7 +749,7 @@ function renderChat() {
   S._msgIndex = new Map(msgs.map((x) => [x.id, x]));
   const olderAvail = S.allDays.some((p) => !S.loadedDays.has(p));
   let html = olderAvail ? '<button class="btn ghost small load-older" id="older">Xem tin nhắn cũ hơn</button>' : '';
-  if (!msgs.length) html += `<div class="empty"><div class="big">💬</div>Chưa có tin nhắn nào.<br>Hãy gửi tin đầu tiên cho ${esc(nameOf(S.other))}.</div>`;
+  if (!msgs.length) html += `<div class="empty"><div class="big">💬</div>Chưa có tin nhắn nào</div>`;
   let lastDay = '', prev = null;
   const myLast = [...msgs].reverse().find((m) => m.from === S.me && !S.pending.has(m.id));
   const otherRead = S.reads[S.other] || 0;
@@ -1240,12 +1249,11 @@ function gifGridHtml() {
   const key = S.prefs.giphyKey;
   const saved = '<button class="add" id="add-gif" title="Thêm GIF từ máy">＋</button>' +
     S.gifs.map((g) => `<button data-gs="${g.id}"><img ${g.url ? `src="${esc(g.url)}" loading="lazy"` : `data-path="${esc(g.path)}"`} alt=""></button>`).join('');
-  if (!key) return saved + '<div class="gif-hint">Muốn tìm GIF trên mạng, thêm khoá GIPHY trong Cài đặt.</div>';
-  if (S.gifSaved) return saved + (S.gifs.length ? '' : '<div class="gif-hint">Nhấn giữ một GIF trong kết quả tìm kiếm để lưu vào đây.</div>');
+  if (!key || S.gifSaved) return saved;
   if (S.gifRes == null) return '<div class="gif-hint">Đang tải…</div>';
   if (S.gifErr) return `<div class="gif-hint">${esc(S.gifErr)}</div>`;
   if (!S.gifRes.length) return '<div class="gif-hint">Không tìm thấy GIF nào</div>';
-  return S.gifRes.map((g, i) => `<button data-gr="${i}"><img src="${esc(g.prev)}" loading="lazy" alt=""></button>`).join('') + '<div class="gif-hint giphy">Nguồn GIPHY</div>';
+  return S.gifRes.map((g, i) => `<button data-gr="${i}"><img src="${esc(g.prev)}" loading="lazy" alt=""></button>`).join('');
 }
 function paintGifGrid() {
   const g = $('#picker .picker-grid.gif');
@@ -1293,8 +1301,6 @@ async function addGifFromDevice(f) {
 
 function giphyForm() {
   openSheet(`<h3>GIF trên mạng</h3>
-    <p class="muted">Ứng dụng dùng GIPHY để tìm GIF. Cần một khoá miễn phí, dùng chung cho cả hai người.</p>
-    <ol class="muted steps"><li>Vào developers.giphy.com, đăng nhập hoặc tạo tài khoản</li><li>Chọn Create an API Key, chọn loại API, đặt tên tuỳ ý</li><li>Sao chép khoá và dán vào ô bên dưới</li></ol>
     <label class="field"><span>Khoá GIPHY</span><input class="input" id="gk" autocapitalize="off" autocomplete="off" value="${esc(S.prefs.giphyKey || '')}"></label>
     <div class="err" id="err"></div>
     <div class="actions"><button class="btn ghost" id="cancel">Huỷ</button><button class="btn" id="save">Lưu</button></div>`, (sh, close) => {
@@ -1335,7 +1341,7 @@ function renderPicker() {
     cls = 'gif';
     const key = S.prefs.giphyKey;
     if (key) {
-      head = `<div class="gif-top"><input class="input" id="gif-q" placeholder="Tìm GIF" autocomplete="off" enterkeyhint="search" value="${esc(S.gifQ || '')}"><button class="chip-btn ${S.gifSaved ? 'on' : ''}" id="gif-saved">Đã lưu</button></div>`;
+      head = `<div class="gif-top"><input class="input" id="gif-q" placeholder="Tìm trên GIPHY" autocomplete="off" enterkeyhint="search" value="${esc(S.gifQ || '')}"><button class="chip-btn ${S.gifSaved ? 'on' : ''}" id="gif-saved">Đã lưu</button></div>`;
       if (S.gifRes == null && !S.gifSaved) setTimeout(() => searchGif(S.gifQ), 0);
     }
     grid = gifGridHtml();
@@ -1515,7 +1521,7 @@ function renderProjects() {
   const totalEst = active.reduce((s, p) => s + projStats(p).est, 0);
   view.innerHTML = `<div class="scroll"><div class="list">
     ${active.length ? `<div class="muted" style="font-size:13px;padding:0 4px">${active.length} dự án đang làm · Tổng dự kiến <b>${money(totalEst)}</b></div>` : ''}
-    ${active.map(card).join('') || '<div class="empty"><div class="big">🗂️</div>Chưa có dự án nào.</div>'}
+    ${active.map(card).join('') || '<div class="empty"><div class="big">🗂️</div>Chưa có dự án nào</div>'}
     ${archived.length ? `<div class="section-title">Đã lưu trữ</div>${archived.map(card).join('')}` : ''}
   </div></div>
   <button class="fab" id="new-proj">${I.plus}Dự án mới</button>`;
@@ -1534,9 +1540,9 @@ function projectForm(p) {
   openSheet(`
     <h3>${isNew ? 'Dự án mới' : 'Sửa dự án'}</h3>
     <div class="field"><span>Biểu tượng</span><div class="color-pick" id="emo">${EMOJI_PROJ.map((e) => `<button data-e="${e}" class="${e === p.emoji ? 'on' : ''}">${e}</button>`).join('')}</div></div>
-    <label class="field"><span>Tên dự án</span><input class="input" id="pn" value="${esc(p.name)}" placeholder="Ví dụ: Sửa văn phòng"></label>
+    <label class="field"><span>Tên dự án</span><input class="input" id="pn" value="${esc(p.name)}" placeholder="Sửa văn phòng"></label>
     <label class="field"><span>Mô tả</span><input class="input" id="pd" value="${esc(p.desc || '')}"></label>
-    <label class="field"><span>Ngân sách</span><input class="input" id="pb" inputmode="decimal" value="${moneyInput(p.budget)}" placeholder="Ví dụ: 5tr, 500k, 5000000"></label>
+    <label class="field"><span>Ngân sách</span><input class="input" id="pb" inputmode="decimal" value="${moneyInput(p.budget)}" placeholder="5tr"></label>
     <div class="actions"><button class="btn ghost" id="cancel">Huỷ</button><button class="btn" id="save">${isNew ? 'Tạo dự án' : 'Lưu'}</button></div>
   `, (sheet, close) => {
     let emoji = p.emoji || '📁';
@@ -1626,7 +1632,7 @@ function renderProjectDetail(view, p) {
       </div>
       ${over ? `<div class="chip danger" style="margin-top:10px">Dự kiến vượt ngân sách ${money(s.est - p.budget)}</div>` : ''}
     </div>
-    <form class="quick-add" id="qa"><input class="input" id="qa-t" placeholder="Thêm nhiệm vụ, ví dụ: Mua sơn 1.2tr" autocomplete="off"><button class="btn" style="width:46px;padding:0">${I.plus}</button></form>
+    <form class="quick-add" id="qa"><input class="input" id="qa-t" placeholder="Thêm nhiệm vụ" autocomplete="off"><button class="btn" style="width:46px;padding:0">${I.plus}</button></form>
     <div class="filters">${Object.entries(F).map(([k, n]) => `<button data-f="${k}" class="${S.filter === k ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>
     ${tasks.length ? `<div class="tasks">${tasks.map((t) => {
       const late = !t.done && t.due && t.due < today;
@@ -1643,7 +1649,7 @@ function renderProjectDetail(view, p) {
             ${t.done && t.doneBy ? `<span class="chip ok">✓ ${esc(nameOf(t.doneBy))}</span>` : ''}
           </div>
         </button></div>`;
-    }).join('')}</div>` : `<div class="empty"><div class="big">📝</div>${(p.tasks || []).length ? 'Không có nhiệm vụ nào ở mục này' : 'Chưa có nhiệm vụ nào.'}</div>`}
+    }).join('')}</div>` : `<div class="empty"><div class="big">📝</div>${(p.tasks || []).length ? 'Không có nhiệm vụ nào ở mục này' : 'Chưa có nhiệm vụ nào'}</div>`}
   </div></div>`;
   $('#view .scroll').scrollTop = prevScroll;
   $('#qa').onsubmit = (e) => {
@@ -1825,9 +1831,9 @@ function renderStories(view, p, seg, prevScroll) {
   };
   view.innerHTML = `<div class="scroll"><div class="list">
     ${seg}
-    <button class="card story-add" id="st-add">${I.plus}<div><b>Thêm ảnh hoặc video</b><small>Lưu trên máy và trong kho GitHub</small></div></button>
+    <button class="card story-add" id="st-add">${I.plus}<div><b>Thêm ảnh hoặc video</b></div></button>
     ${groups.length ? groups.map((g) => `<div class="section-title">${g.label}</div><div class="sgrid">${g.items.map(tile).join('')}</div>`).join('')
-    : '<div class="empty"><div class="big">🎞️</div>Chưa có story nào.<br>Lưu lại những khoảnh khắc của dự án ở đây.</div>'}
+    : '<div class="empty"><div class="big">🎞️</div>Chưa có story nào</div>'}
   </div></div>`;
   $('#view .scroll').scrollTop = prevScroll;
   hydrateImages(view);
@@ -1858,11 +1864,9 @@ function composeStory(pid, files) {
   if (tooBig.length) toast(`Video tối đa ${fmtSize(STORY_MAX)}, đã bỏ qua ${tooBig.length} tệp quá lớn`, 4500);
   if (!files.length) return;
   const urls = files.map((f) => URL.createObjectURL(f));
-  const total = files.reduce((s, f) => s + (f.type.startsWith('video/') ? f.size : 0), 0);
   openSheet(`<h3>Thêm story</h3>
     <div class="spreview">${files.map((f, i) => (f.type.startsWith('video/') ? `<video src="${urls[i]}" muted playsinline preload="metadata"></video>` : `<img src="${urls[i]}" alt="">`)).join('')}</div>
-    <label class="field"><span>Ghi chú</span><textarea class="input" id="sc" rows="2" placeholder="Viết vài dòng cho kỷ niệm này"></textarea></label>
-    ${total ? `<p class="muted" style="font-size:13px">Video ${fmtSize(total)} sẽ được tải lên trong nền.</p>` : ''}
+    <label class="field"><span>Ghi chú</span><textarea class="input" id="sc" rows="2"></textarea></label>
     <div class="actions"><button class="btn ghost" id="cancel">Huỷ</button><button class="btn" id="ok">Đăng ${files.length > 1 ? files.length + ' mục' : ''}</button></div>`, (sh, close) => {
     const done = () => { urls.forEach((u) => URL.revokeObjectURL(u)); close(); };
     $('#cancel', sh).onclick = done;
@@ -1979,6 +1983,321 @@ async function deleteStory(pid, it) {
   renderAll();
 }
 
+const PET_MAX_FISH = 100;
+const clamp = (v) => Math.max(0, Math.min(100, v));
+const PET_ACT = {
+  feed: 'cho mèo ăn', pet: 'vuốt mèo', bath: 'tắm cho mèo', play: 'chơi với mèo', sleep: 'cho mèo đi ngủ', wake: 'đánh thức mèo',
+  fishfeed: 'cho cá ăn', water: 'thay nước bể cá', catch: 'bắt được cá', rename: 'đổi tên',
+};
+
+function petDefault(now = Date.now()) {
+  return {
+    cat: { name: 'Mướp', hunger: 70, fun: 70, clean: 85, energy: 80, sleeping: false, at: now },
+    fish: { name: 'Cá Vàng', food: 60, size: 12, water: 90, gen: 1, at: now },
+    catches: 0, lastCatch: null, log: [],
+  };
+}
+
+function petSettle(d, now = Date.now()) {
+  const c = d.cat, f = d.fish;
+  const h = Math.max(0, (now - (c.at || now)) / 3600000);
+  if (c.sleeping) {
+    c.hunger = clamp(c.hunger - 2 * h); c.fun = clamp(c.fun - 1 * h); c.clean = clamp(c.clean - 1 * h); c.energy = clamp(c.energy + 14 * h);
+  } else {
+    c.hunger = clamp(c.hunger - 5 * h); c.fun = clamp(c.fun - 4 * h); c.clean = clamp(c.clean - 1.5 * h); c.energy = clamp(c.energy - 4 * h);
+  }
+  c.at = now;
+  const hf = Math.max(0, (now - (f.at || now)) / 3600000);
+  f.food = clamp(f.food - 6 * hf); f.water = clamp(f.water - 2 * hf);
+  f.at = now;
+  return d;
+}
+
+const petNow = () => petSettle(JSON.parse(JSON.stringify(S.pet || petDefault())));
+
+function petMood(c) {
+  if (c.sleeping) return 'đang ngủ';
+  if (c.hunger < 30) return 'đang đói';
+  if (c.energy < 25) return 'buồn ngủ';
+  if (c.clean < 30) return 'cần được tắm';
+  if (c.fun < 30) return 'đang buồn';
+  if ((c.hunger + c.fun + c.clean + c.energy) / 4 > 75) return 'rất vui';
+  return 'bình thường';
+}
+function petNeed(c) {
+  if (c.sleeping) return '';
+  if (c.hunger < 30) return '🍗';
+  if (c.energy < 25) return '💤';
+  if (c.clean < 30) return '🛁';
+  if (c.fun < 30) return '🧶';
+  return '';
+}
+
+const CAT_SVG = `
+<svg viewBox="0 0 360 260" class="pet-svg" id="pet-svg" aria-label="Mèo và bể cá">
+  <rect width="360" height="260" class="p-wall"/>
+  <g class="p-window"><rect x="24" y="22" width="78" height="62" rx="6" class="p-frame"/><rect x="30" y="28" width="66" height="50" rx="3" class="p-sky"/><circle cx="80" cy="42" r="8" class="p-sun"/><path d="M63 28v50M30 53h66" class="p-bars"/></g>
+  <rect y="204" width="360" height="56" class="p-floor"/>
+  <rect x="198" y="152" width="146" height="54" rx="6" class="p-cab"/>
+  <rect x="206" y="164" width="60" height="34" rx="4" class="p-door"/><rect x="276" y="164" width="60" height="34" rx="4" class="p-door"/>
+  <g id="p-tank">
+    <rect x="208" y="62" width="128" height="90" rx="10" class="p-glass"/>
+    <rect x="212" y="74" width="120" height="74" rx="7" class="p-water" id="p-water"/>
+    <path d="M212 138q20-8 40 0t40 0t40 0v4a6 6 0 0 1-6 6h-108a6 6 0 0 1-6-6z" class="p-sand"/>
+    <path d="M232 142c-4-14 6-20 0-34M232 142c6-12-2-18 6-30M318 142c4-12-4-18 2-28" class="p-weed"/>
+    <g class="p-bubbles"><circle cx="300" cy="130" r="2.4"/><circle cx="304" cy="120" r="1.8"/><circle cx="298" cy="110" r="2.2"/></g>
+    <g transform="translate(272 106)"><g class="p-swim" id="p-swim"><g id="p-fish">
+      <path d="M-16 0c6-10 22-10 28 0c-6 10-22 10-28 0z" class="p-fishbody"/>
+      <path d="M-15 0l-11-9v18z" class="p-fishtail"/>
+      <path d="M-2-7q4-6 9 0" class="p-fishfin"/>
+      <circle cx="6" cy="-2" r="2" fill="#1d1d1f"/><circle cx="6.6" cy="-2.6" r=".7" fill="#fff"/>
+    </g></g></g>
+    <g id="p-flakes"></g>
+    <rect x="208" y="62" width="128" height="12" rx="5" class="p-lid"/>
+  </g>
+  <g id="p-bowl"><ellipse cx="44" cy="214" rx="22" ry="7" class="p-bowlshadow"/><path d="M24 204h40l-5 12h-30z" class="p-bowlc"/><ellipse cx="44" cy="204" rx="20" ry="4" class="p-bowlin"/><g class="p-kibble"><circle cx="38" cy="202" r="3"/><circle cx="45" cy="201" r="3"/><circle cx="51" cy="203" r="3"/><circle cx="42" cy="204" r="3"/></g></g>
+  <g class="p-yarn" transform="translate(178 196)"><circle r="10" class="p-yarnball"/><path d="M-8-4q8 4 16-4M-9 3q9 4 18-2M-4-9q2 10 8 18" class="p-yarnline"/></g>
+  <g id="p-cat">
+    <g transform="translate(152 188)"><g class="p-tail"><path d="M0 0c26-4 34-34 18-54" class="p-tailp"/></g></g>
+    <ellipse cx="115" cy="172" rx="44" ry="38" class="p-fur"/>
+    <ellipse cx="115" cy="182" rx="22" ry="25" class="p-belly"/>
+    <ellipse cx="98" cy="207" rx="11" ry="6" class="p-fur p-paw"/><ellipse cx="132" cy="207" rx="11" ry="6" class="p-fur p-paw p-pawr"/>
+    <g class="p-head">
+      <path d="M84 100l4-36 26 22zM146 100l-4-36-26 22z" class="p-fur"/>
+      <path d="M90 92l2-20 13 12zM140 92l-2-20-13 12z" class="p-earin"/>
+      <circle cx="115" cy="114" r="35" class="p-fur"/>
+      <path d="M108 82l2 9M115 80v10M122 82l-2 9" class="p-stripe"/>
+      <g class="p-eyes-open"><g transform="translate(101 112)"><g class="p-blink"><ellipse rx="5" ry="7" class="p-eye"/><circle cx="1.6" cy="-2.6" r="1.8" fill="#fff"/></g></g><g transform="translate(129 112)"><g class="p-blink"><ellipse rx="5" ry="7" class="p-eye"/><circle cx="1.6" cy="-2.6" r="1.8" fill="#fff"/></g></g></g>
+      <g class="p-eyes-happy"><path d="M95 113q6-7 12 0M123 113q6-7 12 0" class="p-line"/></g>
+      <g class="p-eyes-sleep"><path d="M95 112q6 6 12 0M123 112q6 6 12 0" class="p-line"/></g>
+      <ellipse cx="94" cy="124" rx="6" ry="3.4" class="p-blush"/><ellipse cx="136" cy="124" rx="6" ry="3.4" class="p-blush"/>
+      <path d="M111 121h8l-4 5z" class="p-nose"/>
+      <path d="M115 126q-3 6-8 3M115 126q3 6 8 3" class="p-line p-mouth-ok"/>
+      <path d="M108 132q7-6 14 0" class="p-line p-mouth-sad"/>
+      <path d="M78 118l-20-4M78 124h-20M152 118l20-4M152 124h20" class="p-whisker"/>
+      <g class="p-dirt"><circle cx="100" cy="96" r="3"/><circle cx="133" cy="130" r="2.6"/></g>
+    </g>
+    <g class="p-dirt"><circle cx="92" cy="168" r="4"/><circle cx="138" cy="160" r="3.4"/><circle cx="128" cy="190" r="3"/></g>
+    <g class="p-stink"><path d="M70 150q-6-8 0-16t0-16M160 140q6-8 0-16t0-16" /></g>
+    <g class="p-foam"><circle cx="96" cy="88" r="10"/><circle cx="112" cy="80" r="12"/><circle cx="130" cy="86" r="10"/><circle cx="84" cy="160" r="11"/><circle cx="146" cy="168" r="12"/><circle cx="108" cy="150" r="9"/><circle cx="126" cy="196" r="9"/></g>
+  </g>
+  <rect width="360" height="260" class="p-night"/>
+  <g class="p-zzz"><text x="150" y="76">z</text><text x="162" y="62">z</text><text x="176" y="46">Z</text></g>
+</svg>`;
+
+const PET_BTNS = [
+  ['feed', '🍗', 'Cho ăn'], ['pet', '✋', 'Vuốt ve'], ['bath', '🛁', 'Tắm'], ['play', '🧶', 'Chơi'],
+  ['sleep', '😴', 'Đi ngủ'], ['fishfeed', '🐟', 'Cho cá ăn'], ['water', '💧', 'Thay nước'], ['rename', '✏️', 'Đặt tên'],
+];
+
+function petFx(emoji, x, y, n = 1, cls = '') {
+  const box = $('#pet-fx');
+  if (!box) return;
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement('span');
+    s.className = 'pfx ' + cls;
+    s.textContent = emoji;
+    s.style.left = `${x + (Math.random() - 0.5) * 10}%`;
+    s.style.top = `${y + (Math.random() - 0.5) * 6}%`;
+    s.style.animationDelay = `${i * 0.12}s`;
+    box.appendChild(s);
+    setTimeout(() => s.remove(), 1900 + i * 120);
+  }
+}
+
+function petAnim(cls, ms) {
+  const svg = $('#pet-svg');
+  if (!svg) return;
+  svg.classList.remove(cls);
+  void svg.getBBox();
+  svg.classList.add(cls);
+  clearTimeout(svg['_t' + cls]);
+  svg['_t' + cls] = setTimeout(() => svg.classList.remove(cls), ms);
+}
+
+function petPlay(a) {
+  if (a === 'feed') { petAnim('eating', 2600); petFx('😋', 34, 40); }
+  if (a === 'pet') { petAnim('petting', 1400); petFx('❤️', 32, 30, 3); }
+  if (a === 'bath') { petAnim('bathing', 2800); petFx('🫧', 32, 40, 5); petFx('💧', 30, 60, 3); }
+  if (a === 'play') { petAnim('playing', 2400); petFx('✨', 48, 66, 3); }
+  if (a === 'sleep') petFx('💤', 40, 24, 2);
+  if (a === 'wake') petFx('☀️', 32, 24);
+  if (a === 'fishfeed') {
+    petAnim('fishfeed', 2600);
+    const g = $('#p-flakes');
+    if (g) {
+      g.innerHTML = Array.from({ length: 7 }, (_, i) => `<rect x="${236 + i * 10 + Math.random() * 6}" y="76" width="3" height="3" rx="1" class="p-flake" style="animation-delay:${(i % 3) * 0.15}s"/>`).join('');
+      setTimeout(() => { if (g) g.innerHTML = ''; }, 2600);
+    }
+  }
+  if (a === 'water') { petAnim('fresh', 1600); petFx('🫧', 75, 40, 4); }
+  if (a === 'catch') { petAnim('catching', 3200); setTimeout(() => petFx('🐟', 62, 30), 1300); setTimeout(() => petFx('😋', 32, 34), 2600); }
+}
+
+let petTaps = 0, petTapTimer = null;
+function petAction(a) {
+  const d = petNow();
+  const c = d.cat, f = d.fish;
+  const asleep = c.sleeping && ['feed', 'pet', 'bath', 'play'].includes(a);
+  if (asleep) return toast(`${c.name} đang ngủ`);
+  if (a === 'feed' && c.hunger >= 90) return toast(`${c.name} no rồi`);
+  if (a === 'bath' && c.clean >= 90) return toast(`${c.name} đang sạch sẽ`);
+  if (a === 'play' && c.energy < 15) return toast(`${c.name} mệt rồi`);
+  if (a === 'sleep' && c.energy >= 90) return toast(`${c.name} chưa buồn ngủ`);
+  if (a === 'fishfeed' && f.food > 60) return toast(`${f.name} chưa đói`);
+  if (a === 'water' && f.water >= 90) return toast('Nước còn sạch');
+  if (navigator.vibrate) navigator.vibrate(12);
+  if (a === 'pet') {
+    petPlay('pet');
+    petTaps++;
+    S.pet = petNow();
+    S.pet.cat.fun = clamp(S.pet.cat.fun + 6);
+    renderPet();
+    clearTimeout(petTapTimer);
+    petTapTimer = setTimeout(() => {
+      const n = petTaps;
+      petTaps = 0;
+      mutatePet((x) => { x.cat.fun = clamp(x.cat.fun + 6 * n); }, 'pet', false);
+    }, 1200);
+    return;
+  }
+  const ops = {
+    feed: (x) => { x.cat.hunger = clamp(x.cat.hunger + 40); },
+    bath: (x) => { x.cat.clean = 100; x.cat.fun = clamp(x.cat.fun - 8); },
+    play: (x) => { x.cat.fun = clamp(x.cat.fun + 25); x.cat.energy = clamp(x.cat.energy - 12); x.cat.hunger = clamp(x.cat.hunger - 5); },
+    sleep: (x) => { x.cat.sleeping = true; },
+    wake: (x) => { x.cat.sleeping = false; },
+    fishfeed: (x) => { x.fish.food = clamp(x.fish.food + 45); x.fish.size = Math.min(PET_MAX_FISH, x.fish.size + (x.fish.water >= 40 ? 12 : 4)); },
+    water: (x) => { x.fish.water = 100; },
+  };
+  petPlay(a);
+  mutatePet(ops[a], a);
+}
+
+async function mutatePet(fn, act, local = true) {
+  const now = Date.now();
+  const entry = { by: S.me, a: act, ts: now };
+  const apply = (d) => {
+    d = d && d.cat ? d : petDefault(now);
+    petSettle(d, now);
+    fn(d);
+    d.log = [...(d.log || []), entry].slice(-40);
+    return d;
+  };
+  if (local) { S.pet = apply(petNow()); renderPet(); }
+  S._petSeen = now;
+  try {
+    S.pet = await S.store.update('pet.json', (d) => apply(d), null, `Thú cưng: ${nameOf(S.me)} ${PET_ACT[act] || act}`);
+    S.petSha = S.store.files.get('pet.json');
+  } catch (e) {
+    toast('Chưa lưu được: ' + e.message);
+    S.petSha = null; S.store.dirty = true; scheduleSync(1500);
+  }
+  renderPet();
+  petCheckCatch();
+}
+
+let catching = false;
+async function petCheckCatch() {
+  if (S.tab !== 'pet' || catching || !S.pet) return;
+  const d = petNow();
+  if (d.fish.size < PET_MAX_FISH || d.cat.sleeping) return;
+  catching = true;
+  const gen = d.fish.gen;
+  petPlay('catch');
+  await sleep(2400);
+  const now = Date.now();
+  try {
+    S.pet = await S.store.update('pet.json', (x) => {
+      if (!x || !x.cat || x.fish.gen !== gen || x.fish.size < PET_MAX_FISH) return undefined;
+      petSettle(x, now);
+      x.cat.hunger = 100; x.cat.fun = clamp(x.cat.fun + 20);
+      x.fish = { name: x.fish.name, food: 70, size: 12, water: x.fish.water, gen: gen + 1, at: now };
+      x.catches = (x.catches || 0) + 1;
+      x.lastCatch = { ts: now, gen, by: S.me };
+      x.log = [...(x.log || []), { by: 'cat', a: 'catch', ts: now }].slice(-40);
+      return x;
+    }, null, `Thú cưng: ${petNow().cat.name} bắt được cá`) || S.pet;
+    S.petSha = S.store.files.get('pet.json');
+    LS.set('catchSeen', now);
+    toast(`${S.pet.cat.name} đã bắt được ${d.fish.name}`);
+  } catch (e) { console.warn(e); }
+  catching = false;
+  renderPet();
+}
+
+function petRename() {
+  const d = petNow();
+  openSheet(`<h3>Đặt tên</h3>
+    <label class="field"><span>Mèo</span><input class="input" id="pn-c" value="${esc(d.cat.name)}" maxlength="24"></label>
+    <label class="field"><span>Cá</span><input class="input" id="pn-f" value="${esc(d.fish.name)}" maxlength="24"></label>
+    <div class="actions"><button class="btn ghost" id="cancel">Huỷ</button><button class="btn" id="save">Lưu</button></div>`, (sh, close) => {
+    $('#cancel', sh).onclick = close;
+    $('#save', sh).onclick = () => {
+      const cn = $('#pn-c', sh).value.trim() || 'Mướp', fn = $('#pn-f', sh).value.trim() || 'Cá Vàng';
+      close();
+      mutatePet((x) => { x.cat.name = cn; x.fish.name = fn; }, 'rename');
+    };
+  });
+}
+
+function petBar(label, v, cls = '') {
+  return `<div class="pbar ${cls} ${v < 30 ? 'low' : ''}"><span>${label}</span><div><i style="width:${Math.round(v)}%"></i></div><b>${Math.round(v)}</b></div>`;
+}
+
+function renderPet() {
+  const view = $('#view');
+  if (!view || S.tab !== 'pet') return;
+  const d = petNow();
+  const c = d.cat, f = d.fish;
+  if (!$('#pet-root', view)) {
+    view.innerHTML = `<div class="scroll" id="pet-root"><div class="list">
+      <div class="pet-scene card"><div class="pet-stage">${CAT_SVG}<div class="pet-need" id="pet-need"></div><div id="pet-fx"></div></div></div>
+      <div class="pet-head"><button class="pet-name" id="pet-name"></button><span class="muted" id="pet-mood"></span></div>
+      <div class="pet-actions" id="pet-actions">${PET_BTNS.map(([k, e, n]) => `<button class="pact" data-pa="${k}"><span>${e}</span><b>${n}</b></button>`).join('')}</div>
+      <div class="card pet-stats" id="pet-stats"></div>
+      <div class="card pet-log" id="pet-log"></div>
+    </div></div>`;
+    view.onclick = (e) => {
+      const b = e.target.closest('[data-pa]');
+      if (b) { let a = b.dataset.pa; if (a === 'rename') return petRename(); if (a === 'sleep' && petNow().cat.sleeping) a = 'wake'; return petAction(a); }
+      if (e.target.closest('#p-cat')) return petAction('pet');
+      if (e.target.closest('#p-tank') && petNow().fish.food <= 60) return petAction('fishfeed');
+      if (e.target.closest('#pet-name')) return petRename();
+    };
+  }
+  const svg = $('#pet-svg');
+  svg.classList.toggle('sleeping', !!c.sleeping);
+  svg.classList.toggle('dirty', c.clean < 40);
+  svg.classList.toggle('sad', !c.sleeping && Math.min(c.hunger, c.fun) < 30);
+  svg.classList.toggle('happy', !c.sleeping && (c.hunger + c.fun + c.clean + c.energy) / 4 > 75);
+  svg.classList.toggle('murky', f.water < 40);
+  svg.classList.toggle('full', c.hunger > 85);
+  svg.classList.toggle('night', (() => { const h = new Date().getHours(); return h < 6 || h >= 19; })());
+  const sc = 0.55 + (f.size / PET_MAX_FISH) * 1.1;
+  $('#p-fish').setAttribute('transform', `scale(${sc.toFixed(3)})`);
+  $('#p-swim').style.setProperty('--sw', `${Math.round(42 - sc * 12)}px`);
+  $('#pet-need').textContent = petNeed(c);
+  $('#pet-name').innerHTML = `${esc(c.name)} <small>và ${esc(f.name)}</small>`;
+  $('#pet-mood').textContent = `${c.name} ${petMood(c)}${d.catches ? ` · đã bắt ${d.catches} con cá` : ''}`;
+  const sb = $('[data-pa="sleep"]');
+  sb.innerHTML = c.sleeping ? '<span>☀️</span><b>Đánh thức</b>' : '<span>😴</span><b>Đi ngủ</b>';
+  $('#pet-stats').innerHTML = `<div class="pet-col"><h4>${esc(c.name)}</h4>${petBar('No bụng', c.hunger)}${petBar('Vui vẻ', c.fun)}${petBar('Sạch sẽ', c.clean)}${petBar('Năng lượng', c.energy)}</div>
+    <div class="pet-col"><h4>${esc(f.name)}</h4>${petBar('No bụng', f.food, 'fish')}${petBar('Nước sạch', f.water, 'fish')}${petBar('Lớn', f.size, 'fish grow')}</div>`;
+  const log = (d.log || []).slice(-8).reverse();
+  $('#pet-log').innerHTML = log.length
+    ? log.map((l) => `<div class="plog"><span>${l.by === 'cat' ? `${esc(c.name)} ${PET_ACT[l.a]}` : `${esc(nameOf(l.by))} ${PET_ACT[l.a] || ''}`}</span><small>${dayLabel(l.ts) === 'Hôm nay' ? hhmm(l.ts) : `${dayLabel(l.ts)} ${hhmm(l.ts)}`}</small></div>`).join('')
+    : '<div class="plog muted">Chưa có hoạt động</div>';
+  const fresh = (d.log || []).filter((l) => l.ts > (S._petSeen || 0) && l.by !== S.me && l.by !== 'cat' && Date.now() - l.ts < 120000);
+  if (S._petSeen && fresh.length) petPlay(fresh[fresh.length - 1].a);
+  S._petSeen = Math.max(S._petSeen || 0, ...(d.log || []).map((l) => l.ts), Date.now() - 1);
+  if (d.lastCatch && d.lastCatch.ts > (LS.get('catchSeen', 0) || 0) && !catching) {
+    LS.set('catchSeen', d.lastCatch.ts);
+    if (d.lastCatch.by !== S.me && Date.now() - d.lastCatch.ts < 7 * 86400000) { petPlay('catch'); toast(`${c.name} đã bắt được cá`); }
+  }
+  setTimeout(petCheckCatch, 600);
+}
+
 function taskForm(pid, tid) {
   const p = findProject(pid);
   const t = p && p.tasks.find((x) => x.id === tid);
@@ -2052,20 +2371,20 @@ function renderSettings() {
   view.innerHTML = `<div class="scroll"><div class="settings">
     <div class="set-group">
       <div class="set-item"><div class="avatar ${avatarCls(S.me)}">${esc(initials(nameOf(S.me)))}</div><div class="lbl"><b>${esc(nameOf(S.me))}</b><small>Đang trò chuyện với ${esc(nameOf(S.other))}</small></div></div>
-      <button class="set-item" data-a="names"><div class="lbl">Tên hiển thị<small>Đổi cách gọi của hai người</small></div></button>
+      <button class="set-item" data-a="names"><div class="lbl">Tên hiển thị</div></button>
       <button class="set-item" data-a="switch"><div class="lbl">Đổi người dùng trên thiết bị này</div></button>
     </div>
     <div class="set-group">
       <div class="set-item"><div class="lbl">Giao diện</div>
         <div class="seg" style="width:190px" id="theme">${[['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']].map(([k, n]) => `<button data-t="${k}" class="${theme === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
-      <button class="set-item" data-a="giphy"><div class="lbl">GIF trên mạng<small>${S.prefs.giphyKey ? 'Đã có khoá GIPHY' : 'Chưa có khoá GIPHY, nhấn để thêm'}</small></div></button>
-      ${notif !== 'na' ? `<button class="set-item" data-a="notif"><div class="lbl">Thông báo tin nhắn mới<small>${notif === 'granted' ? 'Đã bật' : notif === 'denied' ? 'Đang bị chặn trong cài đặt trình duyệt' : 'Nhấn để bật'}</small></div></button>` : ''}
+      <button class="set-item" data-a="giphy"><div class="lbl">GIF trên mạng<small>${S.prefs.giphyKey ? 'Đã có khoá GIPHY' : 'Chưa có khoá GIPHY'}</small></div></button>
+      ${notif !== 'na' ? `<button class="set-item" data-a="notif"><div class="lbl">Thông báo tin nhắn mới<small>${notif === 'granted' ? 'Đã bật' : notif === 'denied' ? 'Đang bị chặn' : 'Đang tắt'}</small></div></button>` : ''}
     </div>
     ${BG && !S.demo ? bgSettingsHtml() : ''}
     <div class="set-group">
       <div class="set-item"><div class="lbl">Kho dữ liệu<small>${S.demo ? 'Trên thiết bị này' : `github.com/${esc(S.cfg.owner)}/${esc(S.cfg.repo)}`}</small></div></div>
       <div class="set-item"><div class="lbl">Đồng bộ<small>${S.lastSync ? 'Lần cuối ' + hhmm(S.lastSync) : '—'}${S.store.rateRemaining != null ? ` · Còn ${S.store.rateRemaining} lượt API trong giờ` : ''}</small></div></div>
-      ${S.demo ? '' : `<button class="set-item" data-a="code"><div class="lbl">Mã cấu hình<small>Dùng để đăng nhập trên thiết bị khác</small></div></button>
+      ${S.demo ? '' : `<button class="set-item" data-a="code"><div class="lbl">Mã cấu hình</div></button>
       <button class="set-item" data-a="chpw"><div class="lbl">Đổi mật khẩu hoặc token</div></button>`}
     </div>
     <div class="set-group">
@@ -2073,7 +2392,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng</div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.5</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 1.6</p>
   </div></div>`;
   const bgm = $('#bgmode');
   if (bgm) bgm.onclick = async (e) => {
@@ -2109,13 +2428,12 @@ function renderSettings() {
 
 function bgSettingsHtml() {
   const mode = LS.get('bgMode', 'saver');
-  const desc = { off: 'Chỉ nhận tin mới khi đang mở ứng dụng', saver: 'Kiểm tra khoảng 15 phút một lần, gần như không tốn pin', fast: 'Kiểm tra mỗi 30 giây khi điện thoại đang dùng, có một biểu tượng nhỏ cố định trên thanh thông báo' }[mode];
   const st = S.bg || {};
   return `<div class="set-group">
-    <div class="set-item" style="flex-direction:column;align-items:stretch;gap:10px"><div class="lbl">Thông báo khi đóng ứng dụng<small>${desc}</small></div>
+    <div class="set-item" style="flex-direction:column;align-items:stretch;gap:10px"><div class="lbl">Thông báo khi đóng ứng dụng</div>
       <div class="seg" id="bgmode">${[['off', 'Tắt'], ['saver', 'Tiết kiệm pin'], ['fast', 'Tức thì']].map(([k, n]) => `<button data-m="${k}" class="${mode === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
-    ${mode !== 'off' && st.notifications === false ? '<button class="set-item" data-a="bgnotif"><div class="lbl">Bật quyền thông báo<small>Ứng dụng đang bị chặn hiện thông báo, nhấn để cho phép</small></div></button>' : ''}
-    ${mode !== 'off' && st.unrestricted === false ? '<button class="set-item" data-a="bgbatt"><div class="lbl">Cho phép chạy nền không giới hạn<small>Giúp thông báo đến đúng lúc khi máy để yên lâu</small></div></button>' : ''}
+    ${mode !== 'off' && st.notifications === false ? '<button class="set-item" data-a="bgnotif"><div class="lbl">Bật quyền thông báo</div></button>' : ''}
+    ${mode !== 'off' && st.unrestricted === false ? '<button class="set-item" data-a="bgbatt"><div class="lbl">Cho phép chạy nền không giới hạn</div></button>' : ''}
   </div>`;
 }
 
@@ -2143,7 +2461,7 @@ function changePassword() {
       S.store.cfg = cfg;
       if (LS.get('session')) LS.set('session', { cfg });
       close();
-      openSheet(`<h3>Mã cấu hình mới</h3><p class="muted">Gửi mã này cho người còn lại.</p><div class="code-box">${esc(code)}</div><div class="actions" style="margin-top:12px"><button class="btn" id="cp">Sao chép</button></div>`, (s2) => { $('#cp', s2).onclick = () => copyText(code); });
+      openSheet(`<h3>Mã cấu hình mới</h3><div class="code-box">${esc(code)}</div><div class="actions" style="margin-top:12px"><button class="btn" id="cp">Sao chép</button></div>`, (s2) => { $('#cp', s2).onclick = () => copyText(code); });
     };
   });
 }

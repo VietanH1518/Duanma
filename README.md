@@ -30,6 +30,15 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Ảnh và video được giữ trên máy sau lần xem đầu, đồng thời lưu một bản trong repo dữ liệu
 - Tải lên chạy nền, đóng ứng dụng giữa chừng thì lần mở sau tự tải tiếp
 
+**Thú cưng**
+- Một chú mèo ngồi cạnh bể cá, hai người cùng chăm
+- Cho mèo ăn, vuốt ve, tắm, chơi cuộn len, cho đi ngủ, đánh thức
+- Cho cá ăn, thay nước bể cá
+- Cá lớn dần sau mỗi lần cho ăn, nước bẩn thì cá chậm lớn
+- Khi cá đủ lớn, mèo nhảy lên bắt cá ăn, bể có cá con mới
+- Chỉ số tự giảm theo thời gian, người kia mở ứng dụng sẽ thấy cùng trạng thái
+- Đặt tên cho mèo và cá
+
 **Khác**
 - Tên hiển thị của hai người đổi được bất cứ lúc nào trong Cài đặt
 - Giao diện sáng, tối
@@ -157,6 +166,7 @@ audio/2026/12/<id>.m4a    tin nhắn thoại
 gifs/<id>.gif             GIF tải lên từ máy
 gifs.json                 GIF đã lưu
 prefs.json                cài đặt dùng chung, ví dụ khoá GIPHY
+pet.json                  trạng thái thú cưng
 projects.json             dự án và nhiệm vụ
 stories/<dự án>.json      danh sách story của dự án
 stories/<dự án>/<id>.mp4  ảnh, video gốc và ảnh thu nhỏ
