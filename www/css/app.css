@@ -635,7 +635,7 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .pact { position: relative; }
 .pact-n { position: absolute; top: 6px; right: 8px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 12px; font-style: normal; font-weight: 700; display: grid; place-items: center; }
 .pact-n.zero { background: var(--danger); }
-.kib-row { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 4px 10px; padding-top: 12px; border-top: 1px solid var(--line, rgba(127,127,127,.15)); font-size: 14px; }
+.kib-row { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 10px; padding-top: 12px; border-top: 1px solid var(--line, rgba(127,127,127,.15)); font-size: 14px; }
 .kib-row small { color: var(--muted); text-align: right; }
 .kib-bar { grid-column: 1 / -1; height: 6px; border-radius: 99px; background: rgba(127,127,127,.15); overflow: hidden; }
 .kib-bar i { display: block; height: 100%; background: #f5a524; border-radius: 99px; }
@@ -665,3 +665,24 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .gm-s small { color: var(--muted); }
 .gm-b { display: flex; gap: 10px; }
 .gm-b .btn { flex: 1; }
+
+.kib-buy { justify-self: end; }
+.kib-row small:not(.kib-coins) { text-align: left; }
+.kib-row .kib-coins { text-align: right; font-weight: 600; color: var(--text); }
+.p-litrim { fill: #5f8fc6; }
+.p-litbox { fill: #7aa7d9; }
+.p-sand2 { fill: #ecd9a8; }
+.p-grains circle { fill: #d9c08a; opacity: 0; }
+.pottying #p-cat { animation: ppotty 4.2s ease-in-out; }
+@keyframes ppotty {
+  0% { transform: none; }
+  22% { transform: translate(126px, 12px) scale(.82); }
+  30%, 70% { transform: translate(126px, 18px) scale(.82, .76); }
+  78% { transform: translate(126px, 12px) scale(.82); }
+  100% { transform: none; }
+}
+.pottying .p-eyes-open { opacity: 0; }
+.pottying .p-eyes-sleep { opacity: 1; }
+.pottying .p-grains circle { animation: pgrain .5s 4 1.4s; }
+.pottying .p-grains circle:nth-child(2n) { animation-delay: 1.6s; }
+@keyframes pgrain { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }

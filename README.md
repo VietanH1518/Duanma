@@ -47,7 +47,8 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Chuỗi ngày chăm liên tục, điểm và 12 huy hiệu
 - Đồ trang trí cho mèo, bể cá và căn phòng, mở khoá bằng điểm chăm sóc và số việc đã xong
 - Chỉnh tốc độ đói, buồn chán, bẩn, hồi năng lượng của mèo và tốc độ đói, nước bẩn, lớn của cá, từ x0,25 đến x10, trong Cài đặt
-- Mỗi lần cho mèo ăn tốn 1 gói hạt, cứ 10 tin nhắn giữa hai người được thêm 1 gói
+- Mỗi lần cho mèo ăn tốn 1 gói hạt, cứ 10 tin nhắn giữa hai người được thêm 1 gói, hoặc mua 1 gói với giá 3 xu
+- Mèo mắc vệ sinh theo thời gian, bấm Vệ sinh để mèo ra khay cát, để lâu mèo sẽ bẩn nhanh hơn
 - Khi đang mở tab Thú cưng, mèo thỉnh thoảng lén vươn tay bắt trộm cá, bấm vào mèo để ngăn lại
 - Bấm nút micro, mèo vểnh tai nghe rồi nhại lại bằng giọng cao
 

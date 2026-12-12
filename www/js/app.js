@@ -2327,7 +2327,7 @@ async function deleteStory(pid, it) {
 const PET_MAX_FISH = 100;
 const clamp = (v) => Math.max(0, Math.min(100, v));
 const PET_ACT = {
-  feed: 'cho mèo ăn', pet: 'vuốt mèo', bath: 'tắm cho mèo', play: 'chơi với mèo', sleep: 'cho mèo đi ngủ', wake: 'đánh thức mèo',
+  feed: 'cho mèo ăn', pet: 'vuốt mèo', bath: 'tắm cho mèo', play: 'chơi với mèo', sleep: 'cho mèo đi ngủ', wake: 'đánh thức mèo', potty: 'cho mèo đi vệ sinh', buykib: 'mua hạt mèo',
   fishfeed: 'cho cá ăn', water: 'thay nước bể cá', catch: 'bắt được cá', rename: 'đổi tên', decor: 'trang trí',
   rates: 'chỉnh tốc độ thú cưng', guard: 'ngăn mèo bắt trộm cá', steal: 'để mèo bắt trộm cá', buy: 'mua cá mới',
 };
@@ -2489,7 +2489,8 @@ const DECOR = [
 const decorOn = (d, id) => { const x = d.decor || {}; return x.hat === id || (x.on || []).includes(id); };
 
 const KIB_START = 5;
-const kibble = (d) => Math.max(0, (d && d.kib0 != null ? d.kib0 : KIB_START) + Math.floor(((d && d.msgs) || 0) / 10) - ((d && d.used) || 0));
+const kibble = (d) => Math.max(0, (d && d.kib0 != null ? d.kib0 : KIB_START) + Math.floor(((d && d.msgs) || 0) / 10) + ((d && d.bought) || 0) - ((d && d.used) || 0));
+const KIB_PRICE = 3;
 const kibNext = (d) => 10 - (((d && d.msgs) || 0) % 10);
 
 function petDefault(now = Date.now()) {
@@ -2501,10 +2502,10 @@ function petDefault(now = Date.now()) {
   };
 }
 
-const PET_RATE_DEF = { hunger: 1, fun: 1, clean: 1, sleep: 1, food: 1, water: 1, grow: 1 };
+const PET_RATE_DEF = { hunger: 1, fun: 1, clean: 1, sleep: 1, potty: 1, food: 1, water: 1, grow: 1 };
 const PET_RATE_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5, 6, 8, 10];
 const PET_RATE_UI = [
-  ['Mèo', [['hunger', 'Đói bụng'], ['fun', 'Buồn chán'], ['clean', 'Bẩn đi'], ['sleep', 'Hồi năng lượng khi ngủ']]],
+  ['Mèo', [['hunger', 'Đói bụng'], ['fun', 'Buồn chán'], ['clean', 'Bẩn đi'], ['sleep', 'Hồi năng lượng khi ngủ'], ['potty', 'Mắc vệ sinh']]],
   ['Cá', [['food', 'Đói bụng'], ['water', 'Nước bẩn đi'], ['grow', 'Lớn lên mỗi lần ăn']]],
 ];
 const petRates = (d) => ({ ...PET_RATE_DEF, ...((d && d.rates) || {}) });
@@ -2518,6 +2519,13 @@ function petSettle(d, now = Date.now()) {
   } else {
     c.hunger = clamp(c.hunger - 5 * r.hunger * h); c.fun = clamp(c.fun - 4 * r.fun * h); c.clean = clamp(c.clean - 1.5 * r.clean * h); c.energy = clamp(c.energy - 4 * h);
   }
+  if (c.potty == null) c.potty = 100;
+  const pt0 = c.potty;
+  c.potty = clamp(c.potty - (c.sleeping ? 1.5 : 4) * r.potty * h);
+  if (c.potty <= 0) {
+    const hz = pt0 > 0 ? Math.max(0, h - pt0 / ((c.sleeping ? 1.5 : 4) * r.potty)) : h;
+    c.clean = clamp(c.clean - 6 * hz);
+  }
   c.at = now;
   const hf = Math.max(0, (now - (f.at || now)) / 3600000);
   f.food = clamp(f.food - 6 * r.food * hf); f.water = clamp(f.water - 2 * r.water * hf);
@@ -2529,6 +2537,7 @@ const petNow = () => petSettle(JSON.parse(JSON.stringify(S.pet || petDefault()))
 
 function petMood(c) {
   if (c.sleeping) return 'đang ngủ';
+  if ((c.potty ?? 100) < 25) return 'mắc vệ sinh';
   if (c.hunger < 30) return 'đang đói';
   if (c.energy < 25) return 'buồn ngủ';
   if (c.clean < 30) return 'cần được tắm';
@@ -2538,6 +2547,7 @@ function petMood(c) {
 }
 function petNeed(c) {
   if (c.sleeping) return '';
+  if ((c.potty ?? 100) < 25) return '🚽';
   if (c.hunger < 30) return '🍗';
   if (c.energy < 25) return '💤';
   if (c.clean < 30) return '🛁';
@@ -2575,6 +2585,7 @@ const CAT_SVG = `
     <g id="p-flakes"></g>
     <rect x="208" y="62" width="128" height="12" rx="5" class="p-lid"/>
   </g>
+  <g id="p-litter"><rect x="200" y="216" width="82" height="8" rx="3" class="p-litrim"/><path d="M204 224h74l-5 16h-64z" class="p-litbox"/><path d="M206 219q37-7 70 0" class="p-sand2"/><g class="p-grains"><circle cx="226" cy="212" r="1.6"/><circle cx="234" cy="208" r="1.4"/><circle cx="246" cy="210" r="1.6"/><circle cx="256" cy="207" r="1.3"/></g></g>
   <g id="p-bowl"><ellipse cx="44" cy="214" rx="22" ry="7" class="p-bowlshadow"/><path d="M24 204h40l-5 12h-30z" class="p-bowlc"/><ellipse cx="44" cy="204" rx="20" ry="4" class="p-bowlin"/><g class="p-kibble"><circle cx="38" cy="202" r="3"/><circle cx="45" cy="201" r="3"/><circle cx="51" cy="203" r="3"/><circle cx="42" cy="204" r="3"/></g></g>
   <g class="p-yarn" transform="translate(178 196)"><circle r="10" class="p-yarnball"/><path d="M-8-4q8 4 16-4M-9 3q9 4 18-2M-4-9q2 10 8 18" class="p-yarnline"/></g>
   <g id="p-cat">
@@ -2614,7 +2625,7 @@ const CAT_SVG = `
 
 const PET_BTNS = [
   ['feed', '🍗', 'Cho ăn'], ['pet', '✋', 'Vuốt ve'], ['bath', '🛁', 'Tắm'], ['play', '🧶', 'Chơi'],
-  ['sleep', '😴', 'Đi ngủ'], ['fishfeed', '🐟', 'Cho cá ăn'], ['water', '💧', 'Thay nước'], ['rename', '✏️', 'Đặt tên'],
+  ['sleep', '😴', 'Đi ngủ'], ['fishfeed', '🐟', 'Cho cá ăn'], ['water', '💧', 'Thay nước'], ['potty', '🚽', 'Vệ sinh'],
 ];
 
 function petFx(emoji, x, y, n = 1, cls = '') {
@@ -2653,10 +2664,11 @@ const PET_LINES = {
   fishfeed: ['Ăn nhiều mau lớn nha cá 😼', 'Lớn nhanh lên nào…', 'Nhìn ngon ghê…'],
   water: ['Nước trong veo luôn', 'Bể sạch đẹp quá'],
   rename: ['Tên mới hay đó meo'],
+  potty: ['Nhẹ cả người meo 😌', 'Phù… thoải mái quá', 'Xong rồi, mình lấp cát kỹ lắm nha'],
 };
 const PET_REMOTE = {
   feed: 'vừa cho mình ăn đó', pet: 'vừa vuốt ve mình', bath: 'vừa tắm cho mình', play: 'vừa chơi với mình',
-  sleep: 'vừa cho mình đi ngủ', wake: 'vừa đánh thức mình', fishfeed: 'vừa cho cá ăn', water: 'vừa thay nước bể cá', rename: 'vừa đặt tên mới',
+  sleep: 'vừa cho mình đi ngủ', wake: 'vừa đánh thức mình', fishfeed: 'vừa cho cá ăn', water: 'vừa thay nước bể cá', rename: 'vừa đặt tên mới', potty: 'vừa dẫn mình đi vệ sinh', buykib: 'vừa mua thêm hạt cho mình 🥫',
   decor: 'vừa trang trí lại cho mình nè ✨',
   rates: 'vừa chỉnh lại tốc độ của mình và cá',
   guard: 'vừa ngăn mình bắt trộm cá 😿',
@@ -2680,6 +2692,7 @@ function petSay(text, ms = 3200) {
 
 function petGreet(c) {
   if (c.sleeping) return 'Khò khò… 💤';
+  if ((c.potty ?? 100) < 25) return pick(['Mắc quá… cho mình đi vệ sinh với 🚽', 'Khay cát đâu rồi, gấp lắm meo']);
   if (c.hunger < 30) return pick(['Đói quá meo… cho mình ăn với 🍗', 'Bụng kêu ọc ọc rồi nè']);
   if (c.energy < 25) return pick(['Buồn ngủ quá…', 'Cho mình đi ngủ được không']);
   if (c.clean < 30) return pick(['Mình cần tắm rồi 🛁', 'Người mình hơi hôi…']);
@@ -2698,6 +2711,8 @@ function petSfx(a) {
   if (a === 'water') { SFX.pour(); SFX.bubbles(6, 0.8); }
   if (a === 'catch') { SFX.splash(1.2); SFX.meow(2.4, 0.95); }
   if (a === 'decor') SFX.sparkle();
+  if (a === 'potty') { for (let i = 0; i < 8; i++) noise(0.09, { vol: 0.1, at: 1.2 + i * 0.22 + Math.random() * 0.05, type: 'bandpass', freq: 3200 + Math.random() * 1500, q: 0.8, attack: 0.01 }); SFX.chime([659, 880], 0.14, 0.06, 3.4); }
+  if (a === 'buykib') { SFX.coin(); for (let i = 0; i < 4; i++) noise(0.05, { vol: 0.1, at: 0.35 + i * 0.07, freq: 3000, q: 1.5, attack: 0.004 }); }
   if (a === 'buy') { SFX.coin(); SFX.splash(0.3); SFX.bubbles(6, 0.5); }
 }
 
@@ -2719,6 +2734,7 @@ function petPlay(a) {
     }
   }
   if (a === 'water') { petAnim('fresh', 1600); petFx('🫧', 75, 40, 4); }
+  if (a === 'potty') { petAnim('pottying', 4200); setTimeout(() => petFx('✨', 66, 66, 3), 3000); }
   if (a === 'catch') {
     petAnim('catching', 3200);
     setTimeout(() => petFx('🐟', 62, 30), 1300);
@@ -2731,9 +2747,10 @@ let petTaps = 0, petTapTimer = null;
 function petAction(a) {
   const d = petNow();
   const c = d.cat, f = d.fish;
-  const asleep = c.sleeping && ['feed', 'pet', 'bath', 'play'].includes(a);
+  const asleep = c.sleeping && ['feed', 'pet', 'bath', 'play', 'potty'].includes(a);
   if (asleep) return petSay(pick(['Zzz… để mình ngủ thêm chút', 'Khò khò… 💤', 'Ưm… đang mơ thấy cá mà']));
-  if (a === 'feed' && kibble(d) <= 0) return petSay(pick([`Hết hạt rồi 😿 Hai bạn nhắn thêm ${kibNext(d)} tin nữa là có gói mới`, `Túi hạt trống trơn… nhắn tin với nhau thêm ${kibNext(d)} tin nha`]), 4200);
+  if (a === 'feed' && kibble(d) <= 0) return petSay(pick([`Hết hạt rồi 😿 Nhắn thêm ${kibNext(d)} tin hoặc mua bằng ${KIB_PRICE} xu nha`, `Túi hạt trống trơn… mua 1 gói ${KIB_PRICE} xu hoặc nhắn thêm ${kibNext(d)} tin nha`]), 4200);
+  if (a === 'potty' && (c.potty ?? 100) >= 85) return petSay(pick(['Chưa mắc đâu meo', 'Mình mới đi rồi mà 😼']));
   if (a === 'feed' && c.hunger >= 90) return petSay(pick(['No căng bụng rồi meo', 'Hết chỗ chứa rồi 🙀', 'Để lát nữa ăn tiếp nha']));
   if (a === 'bath' && c.clean >= 90) return petSay(pick(['Mình sạch bóng rồi mà 😾', 'Không tắm nữa đâu meo!']));
   if (a === 'play' && c.energy < 15) return petSay(pick(['Mệt quá, cho mình nghỉ chút', 'Hết pin rồi meo…']));
@@ -2757,7 +2774,8 @@ function petAction(a) {
     return;
   }
   const ops = {
-    feed: (x) => { if (kibble(x) <= 0) return; x.cat.hunger = clamp(x.cat.hunger + 40); x.used = (x.used || 0) + 1; },
+    feed: (x) => { if (kibble(x) <= 0) return; x.cat.hunger = clamp(x.cat.hunger + 40); x.cat.potty = clamp((x.cat.potty ?? 100) - 15); x.used = (x.used || 0) + 1; },
+    potty: (x) => { x.cat.potty = 100; },
     bath: (x) => { x.cat.clean = 100; x.cat.fun = clamp(x.cat.fun - 8); },
     play: (x) => { x.cat.fun = clamp(x.cat.fun + 25); x.cat.energy = clamp(x.cat.energy - 12); x.cat.hunger = clamp(x.cat.hunger - 5); },
     sleep: (x) => { x.cat.sleeping = true; },
@@ -2776,7 +2794,7 @@ async function mutatePet(fn, act, local = true) {
     d = d && d.cat ? d : petDefault(now);
     petSettle(d, now);
     fn(d);
-    if (!['rename', 'decor', 'rates', 'steal'].includes(act)) {
+    if (!['rename', 'decor', 'rates', 'steal', 'buykib'].includes(act)) {
       d.acts = (d.acts || 0) + 1;
       const k = ymd(new Date(now));
       const days = d.days || [];
@@ -2865,6 +2883,19 @@ function petKibbleCheck() {
     toast(`Hai bạn nhắn tin chăm quá, ${petNow().cat.name} được thêm ${add} gói hạt 🥫 Giờ có ${k} gói`, 4200);
   }
   LS.set('kibMsgs', m);
+}
+
+function petBuyKibble() {
+  const d = petNow();
+  if ((d.coins || 0) < KIB_PRICE) return petSay(`Cần ${KIB_PRICE} xu một gói, mới có ${d.coins || 0} xu. Chơi Mèo bay kiếm thêm nha 🎮`, 3800);
+  mutatePet((x) => {
+    if ((x.coins || 0) < KIB_PRICE) return;
+    x.coins -= KIB_PRICE;
+    x.bought = (x.bought || 0) + 1;
+  }, 'buykib');
+  petSfx('buykib');
+  petFx('🥫', 20, 60);
+  setTimeout(() => petSay(pick(['Có hạt mới rồi, cảm ơn nha 😻', 'Thêm một gói hạt thơm phức', 'Túi hạt đầy lên rồi meo'])), 400);
 }
 
 function petBuyFish() {
@@ -3316,6 +3347,7 @@ function renderPet() {
     </div></div>`;
     view.onclick = (e) => {
       const b = e.target.closest('[data-pa]');
+      if (e.target.closest('[data-buykib]')) return petBuyKibble();
       if (b) { let a = b.dataset.pa; if (a === 'rename') return petRename(); if (a === 'sleep' && petNow().cat.sleeping) a = 'wake'; return petAction(a); }
       if (stealing && e.target.closest('#p-cat, #p-arm')) return petStealStop();
       if (e.target.closest('#pet-mic')) return petListenToggle();
@@ -3352,10 +3384,10 @@ function renderPet() {
   const kb = kibble(d);
   const fb = $('[data-pa="feed"]');
   if (fb) fb.innerHTML = `<span>🍗</span><b>Cho ăn</b><i class="pact-n ${kb ? '' : 'zero'}">${kb}</i>`;
-  $('#pet-stats').innerHTML = `<div class="pet-col"><h4>${esc(c.name)}</h4>${petBar('No bụng', c.hunger)}${petBar('Vui vẻ', c.fun)}${petBar('Sạch sẽ', c.clean)}${petBar('Năng lượng', c.energy)}</div>
+  $('#pet-stats').innerHTML = `<div class="pet-col"><h4>${esc(c.name)}</h4>${petBar('No bụng', c.hunger)}${petBar('Vui vẻ', c.fun)}${petBar('Sạch sẽ', c.clean)}${petBar('Năng lượng', c.energy)}${petBar('Vệ sinh', c.potty ?? 100)}</div>
     ${f.gone ? `<div class="pet-col"><h4>Bể cá</h4><div class="fish-empty">Bể đang trống</div>${petBar('Nước sạch', f.water, 'fish')}<button class="btn small buy-fish" data-buy="1">🐟 Mua cá · ${FISH_PRICE} xu</button></div>`
     : `<div class="pet-col"><h4>${esc(f.name)}</h4>${petBar('No bụng', f.food, 'fish')}${petBar('Nước sạch', f.water, 'fish')}${petBar('Lớn', f.size, 'fish grow')}</div>`}
-    <div class="kib-row"><span>🥫 <b>${kb}</b> gói hạt mèo</span><small>Thêm 1 gói sau ${kibNext(d)} tin nhắn</small><div class="kib-bar"><i style="width:${(10 - kibNext(d)) * 10}%"></i></div></div>`;
+    <div class="kib-row"><span>🥫 <b>${kb}</b> gói hạt mèo</span><button class="btn small kib-buy" data-buykib="1">Mua 1 gói · ${KIB_PRICE} xu</button><div class="kib-bar"><i style="width:${(10 - kibNext(d)) * 10}%"></i></div><small>Thêm 1 gói sau ${kibNext(d)} tin nhắn</small><small class="kib-coins">🪙 ${d.coins || 0} xu</small></div>`;
   svg.classList.toggle('nofish', !!f.gone);
   const gb = d.gameBest || null;
   $('#pet-game').innerHTML = `<div class="game-l"><b>🎮 Game</b><span>Mèo bay${gb ? ` · Kỷ lục ${gb.score} của ${esc(nameOf(gb.by))}` : ''}</span></div><div class="game-r"><span class="coins">🪙 ${d.coins || 0} xu</span><button class="btn small" data-game="1">Chơi</button></div>`;
@@ -3487,7 +3519,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.3</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.4</p>
   </div></div>`;
   const bgm = $('#bgmode');
   if (bgm) bgm.onclick = async (e) => {
