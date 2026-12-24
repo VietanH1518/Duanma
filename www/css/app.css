@@ -737,3 +737,12 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .sb-name small { color: var(--muted); }
 .shop-top { position: relative; }
 .sh-close { position: absolute; top: -4px; right: 0; }
+
+.games-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 16px; }
+.games-head .coins { font-weight: 700; }
+.games-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.game-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px; border-radius: 14px; border: 0; background: var(--bg); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: transform .12s; }
+.game-item:active { transform: scale(.96); }
+.game-item .gi-e { font-size: 28px; line-height: 1.1; }
+.game-item b { font-size: 15px; }
+.game-item small { font-size: 12px; color: var(--muted); line-height: 1.3; }

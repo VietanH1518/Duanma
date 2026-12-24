@@ -3183,6 +3183,367 @@ function openCatGame() {
   msg.onclick = (e) => { const b = e.target.closest('[data-g]'); if (!b) return; if (b.dataset.g === 'exit') close(); else reset(); };
 }
 
+const GAMES = [
+  ['fly', '🐱', 'Mèo bay', 'Chạm để bay qua cột'],
+  ['catch', '🐟', 'Hứng cá', 'Hứng cá, né giày cũ'],
+  ['mole', '🐭', 'Đập chuột', 'Chạm chuột thật nhanh'],
+  ['memo', '🃏', 'Lật thẻ', 'Tìm cặp thẻ giống nhau'],
+];
+const gameBestOf = (d, k) => (k === 'fly' ? d.gameBest : (d.games || {})[k]) || null;
+const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+
+function openGame(k) {
+  if (k === 'catch') return openCatchGame();
+  if (k === 'mole') return openMoleGame();
+  if (k === 'memo') return openMemoGame();
+  return openCatGame();
+}
+
+function gameFrame(key, title) {
+  if (S.gameOn) return null;
+  if (stealing) { clearTimeout(stealing.t); stealing = null; const sv = $('#pet-svg'); if (sv) sv.classList.remove('stealing'); }
+  if (talk) petListenStop();
+  S.gameOn = true;
+  petMusicStop();
+  sndCtx();
+  const el = document.createElement('div');
+  el.className = 'game';
+  el.innerHTML = `<canvas></canvas><button class="game-x" aria-label="Thoát">${I.x}</button><div class="game-msg hidden"></div>`;
+  document.body.appendChild(el);
+  const cv = el.querySelector('canvas'), g = cv.getContext('2d'), msg = el.querySelector('.game-msg');
+  const F = { el, cv, g, msg, W: 0, H: 0, raf: 0, later: [] };
+  const fit = () => {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    F.W = el.clientWidth; F.H = el.clientHeight;
+    cv.width = F.W * dpr; cv.height = F.H * dpr;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  fit();
+  window.addEventListener('resize', fit);
+  F.img = new Image();
+  F.img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(CAT_HEAD.replace('class="tcat"', 'xmlns="http://www.w3.org/2000/svg" width="128" height="128"'));
+  F.pos = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  F.after = (s, fn) => F.later.push({ t: s, fn });
+  F.loop = (fn) => {
+    let last = 0;
+    const step = (ts) => {
+      const dt = Math.min(0.033, last ? (ts - last) / 1000 : 0.016);
+      last = ts;
+      F.later = F.later.filter((l) => { l.t -= dt; if (l.t <= 0) { l.fn(); return false; } return true; });
+      fn(dt);
+      F.raf = requestAnimationFrame(step);
+    };
+    F.raf = requestAnimationFrame(step);
+  };
+  F.text = (t, x, y, size, align = 'center', weight = 800) => {
+    g.font = `${weight} ${size}px system-ui, sans-serif`; g.textAlign = align; g.textBaseline = 'alphabetic';
+    g.lineWidth = Math.max(3, size / 7); g.strokeStyle = 'rgba(0,0,0,.28)'; g.fillStyle = '#fff'; g.lineJoin = 'round';
+    g.strokeText(t, x, y); g.fillText(t, x, y);
+  };
+  F.emoji = (e, x, y, size) => { g.font = `${size}px ${EMOJI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000'; g.fillText(e, x, y); g.textBaseline = 'alphabetic'; };
+  F.coin = (x, y, r, t) => {
+    const s = Math.max(0.25, Math.abs(Math.cos(t * 4)));
+    g.fillStyle = '#ffc83d'; g.beginPath(); g.ellipse(x, y, r * s, r, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#e0a100'; g.lineWidth = 2; g.stroke();
+  };
+  F.rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  F.intro = (name, line) => {
+    g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(0, 0, F.W, F.H);
+    F.text(name, F.W / 2, F.H * 0.3, 34);
+    F.text(line, F.W / 2, F.H * 0.3 + 36, 17, 'center', 600);
+    F.text('Chạm để bắt đầu', F.W / 2, F.H * 0.3 + 70, 17, 'center', 700);
+  };
+  F.hud = (score, coins) => {
+    F.text(String(score), F.W / 2, 64 + (window.visualViewport ? 0 : 0), 40);
+    F.text(`🪙 ${coins}`, 16, 34, 18, 'left', 700);
+  };
+  F.close = () => {
+    cancelAnimationFrame(F.raf);
+    window.removeEventListener('resize', fit);
+    el.remove();
+    S.gameOn = false; S.gameClose = null;
+    renderPet();
+    petMusicStart();
+    const d = petNow();
+    if (d.fish.gone && (d.coins || 0) >= FISH_PRICE) setTimeout(() => petSay(`Đủ ${FISH_PRICE} xu rồi, mua cá mới đi 🐟`), 500);
+  };
+  S.gameClose = F.close;
+  el.querySelector('.game-x').onclick = F.close;
+  F.finish = async (head, score, coins) => {
+    if (navigator.vibrate) navigator.vibrate(60);
+    const d = petNow();
+    const prevBest = (gameBestOf(d, key) || {}).score || 0;
+    msg.innerHTML = `<div class="gm-card"><div class="gm-t">${score > prevBest && score > 0 ? '🏆 Kỷ lục mới!' : head}</div>
+      <div class="gm-s"><div><b>${score}</b><small>điểm</small></div><div><b>+${coins}</b><small>xu</small></div><div><b>${Math.max(score, prevBest)}</b><small>kỷ lục</small></div></div>
+      <div class="gm-b"><button class="btn ghost" data-g="exit">Về</button><button class="btn" data-g="again">Chơi lại</button></div></div>`;
+    msg.classList.remove('hidden');
+    if (coins > 0) SFX.coin(0.4);
+    if (coins > 0 || score > prevBest) {
+      try {
+        S.pet = await S.store.update('pet.json', (x) => {
+          x = x && x.cat ? x : petDefault();
+          x.coins = (x.coins || 0) + coins;
+          x.games = x.games || {};
+          if (score > ((x.games[key] && x.games[key].score) || 0)) x.games[key] = { score, by: S.me, ts: Date.now() };
+          return x;
+        }, null, `Thú cưng: ${nameOf(S.me)} chơi ${title} được ${coins} xu`);
+        S.petSha = S.store.files.get('pet.json');
+      } catch (e) { toast('Chưa lưu được xu: ' + e.message); }
+    }
+  };
+  msg.onclick = (e) => {
+    const b = e.target.closest('[data-g]');
+    if (!b) return;
+    if (b.dataset.g === 'exit') return F.close();
+    msg.classList.add('hidden');
+    F.later = [];
+    F.again();
+  };
+  return F;
+}
+
+function openCatchGame() {
+  const F = gameFrame('catch', 'Hứng cá');
+  if (!F) return;
+  const g = F.g;
+  let state, cat, tx, items, score, coins, lives, t, spawnT, hurt, pops;
+  const reset = () => { state = 'ready'; cat = { x: F.W / 2 }; tx = F.W / 2; items = []; score = 0; coins = 0; lives = 3; t = 0; spawnT = 0.5; hurt = 0; pops = []; };
+  F.again = reset;
+  reset();
+  const catY = () => F.H - 120;
+  const total = () => coins + Math.floor(score / 15);
+  const spawn = () => {
+    const lvl = Math.min(1, t / 80), r = Math.random();
+    const kind = r < 0.09 ? 'coin' : r < 0.09 + 0.17 + lvl * 0.13 ? 'boot' : r < 0.38 + lvl * 0.13 ? 'big' : 'fish';
+    items.push({ kind, x: 34 + Math.random() * (F.W - 68), y: -30, vy: 150 + Math.random() * 70 + lvl * 190, rot: (Math.random() - 0.5) * 2, vr: (Math.random() - 0.5) * 4 });
+  };
+  const pop = (txt, x, y, col) => pops.push({ txt, x, y, t: 0, col });
+  F.loop((dt) => {
+    cat.x += (tx - cat.x) * Math.min(1, dt * 16);
+    if (state === 'play') {
+      t += dt;
+      spawnT -= dt;
+      if (spawnT <= 0) { spawn(); spawnT = Math.max(0.3, 0.8 - t * 0.006) * (0.7 + Math.random() * 0.6); }
+      for (const it of items) {
+        it.y += it.vy * dt; it.rot += it.vr * dt;
+        if (!it.gone && Math.abs(it.x - cat.x) < 46 && it.y > catY() - 46 && it.y < catY() + 10) {
+          it.gone = true;
+          if (it.kind === 'fish') { score += 1; tone(660 + (score % 5) * 70, 0.08, { vol: 0.06 }); pop('+1', it.x, it.y, '#fff'); }
+          if (it.kind === 'big') { score += 3; SFX.chime([880, 1175], 0.06, 0.06); pop('+3', it.x, it.y, '#ffe066'); }
+          if (it.kind === 'coin') { coins += 1; SFX.coin(); pop('+🪙', it.x, it.y, '#ffd43b'); }
+          if (it.kind === 'boot') { lives -= 1; hurt = 0.5; SFX.hit(); if (navigator.vibrate) navigator.vibrate(40); pop('💥', it.x, it.y, '#fff'); }
+          if (lives <= 0) { state = 'over'; SFX.meow(0.2, 1.2); F.finish('Hết mạng rồi 🙀', score, total()); }
+        }
+      }
+      items = items.filter((it) => !it.gone && it.y < F.H + 40);
+    }
+    hurt = Math.max(0, hurt - dt);
+    pops = pops.filter((p) => (p.t += dt) < 0.8);
+    const sky = g.createLinearGradient(0, 0, 0, F.H);
+    sky.addColorStop(0, '#7fd1ff'); sky.addColorStop(0.7, '#c9efff'); sky.addColorStop(1, '#ffe8c2');
+    g.fillStyle = sky; g.fillRect(0, 0, F.W, F.H);
+    g.fillStyle = '#e6c79c'; g.fillRect(0, F.H - 70, F.W, 70);
+    g.fillStyle = '#7cc46a'; g.fillRect(0, F.H - 70, F.W, 9);
+    for (const it of items) {
+      g.save(); g.translate(it.x, it.y); g.rotate(it.rot);
+      if (it.kind === 'coin') F.coin(0, 0, 13, t);
+      else F.emoji(it.kind === 'fish' ? '🐟' : it.kind === 'big' ? '🐠' : '👢', 0, 0, it.kind === 'big' ? 44 : 36);
+      g.restore();
+    }
+    const cy = catY();
+    g.fillStyle = '#b07a46'; g.beginPath(); g.ellipse(cat.x, cy + 30, 50, 16, 0, 0, Math.PI * 2); g.fill();
+    g.save();
+    if (hurt > 0) g.globalAlpha = 0.5 + 0.5 * Math.abs(Math.sin(hurt * 30));
+    if (F.img.complete && F.img.naturalWidth) g.drawImage(F.img, cat.x - 40, cy - 46, 80, 80);
+    g.restore();
+    g.fillStyle = '#8d5a3b'; F.rr(cat.x - 46, cy + 18, 92, 26, 10); g.fill();
+    g.strokeStyle = '#6b412a'; g.lineWidth = 2; for (let i = -36; i <= 36; i += 12) { g.beginPath(); g.moveTo(cat.x + i, cy + 20); g.lineTo(cat.x + i, cy + 42); g.stroke(); }
+    for (const p of pops) { g.globalAlpha = 1 - p.t / 0.8; F.text(p.txt, p.x, p.y - p.t * 50, 22); g.globalAlpha = 1; }
+    F.hud(score, total());
+    g.font = `20px ${EMOJI_FONT}`; g.textAlign = 'right'; g.textBaseline = 'middle';
+    g.fillText('❤️'.repeat(lives) + '🤍'.repeat(3 - lives), F.W - 64, 30); g.textBaseline = 'alphabetic';
+    if (state === 'ready') F.intro('Hứng cá', 'Kéo qua lại để hứng cá, né giày cũ');
+  });
+  F.el.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.game-x, .game-msg')) return;
+    e.preventDefault();
+    tx = F.pos(e).x;
+    if (state === 'ready') { state = 'play'; SFX.meow(0, 1.1); }
+  });
+  F.el.addEventListener('pointermove', (e) => { if (state === 'play') tx = Math.max(40, Math.min(F.W - 40, F.pos(e).x)); });
+}
+
+function openMoleGame() {
+  const F = gameFrame('mole', 'Đập chuột');
+  if (!F) return;
+  const g = F.g;
+  const DUR = 40;
+  let state, holes, score, coins, left, spawnT, pops, t, stun = 0;
+  const reset = () => { stun = 0; state = 'ready'; holes = Array.from({ length: 9 }, () => ({ kind: null, t: 0, life: 1, hit: false })); score = 0; coins = 0; left = DUR; spawnT = 0.4; pops = []; t = 0; };
+  F.again = reset;
+  reset();
+  const geo = () => {
+    const gw = Math.min(F.W - 28, (F.H - 220) * 0.95, 460);
+    const cell = gw / 3;
+    return { cell, ox: (F.W - gw) / 2, oy: 120 + Math.max(0, (F.H - 180 - gw) / 2) };
+  };
+  const total = () => coins + Math.floor(score / 10);
+  F.loop((dt) => {
+    t += dt;
+    if (state === 'play') {
+      left -= dt;
+      const el = DUR - left;
+      spawnT -= dt;
+      if (spawnT <= 0) {
+        const free = holes.filter((h) => !h.kind);
+        if (free.length) {
+          const h = free[Math.floor(Math.random() * free.length)];
+          const r = Math.random();
+          h.kind = r < 0.07 ? 'gold' : r < 0.21 ? 'dog' : 'mouse';
+          h.t = 0; h.hit = false; h.life = Math.max(0.5, 1.2 - el * 0.016) * (0.85 + Math.random() * 0.3);
+        }
+        spawnT = Math.max(0.25, 0.7 - el * 0.011) * (0.6 + Math.random() * 0.8);
+      }
+      for (const h of holes) if (h.kind) { h.t += dt; if (h.t > h.life + 0.2) h.kind = null; }
+      if (left <= 0) { left = 0; state = 'over'; SFX.chime([784, 659, 523], 0.12, 0.08); F.finish('Hết giờ ⏰', score, total()); }
+    }
+    pops = pops.filter((p) => (p.t += dt) < 0.8);
+    const bg = g.createLinearGradient(0, 0, 0, F.H);
+    bg.addColorStop(0, '#bfe9a8'); bg.addColorStop(1, '#7cc46a');
+    g.fillStyle = bg; g.fillRect(0, 0, F.W, F.H);
+    const { cell, ox, oy } = geo();
+    holes.forEach((h, i) => {
+      const cx = ox + (i % 3) * cell + cell / 2, cy = oy + Math.floor(i / 3) * cell + cell * 0.66;
+      const rx = cell * 0.38, ry = cell * 0.13;
+      g.fillStyle = '#5b3a24'; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#3b2416'; g.beginPath(); g.ellipse(cx, cy + 2, rx * 0.86, ry * 0.75, 0, 0, Math.PI * 2); g.fill();
+      if (h.kind) {
+        const up = h.t < 0.12 ? h.t / 0.12 : h.t > h.life ? Math.max(0, 1 - (h.t - h.life) / 0.2) : 1;
+        const sz = cell * 0.5;
+        g.save();
+        g.beginPath(); g.rect(cx - cell / 2, cy - cell, cell, cell); g.clip();
+        const yy = cy - sz * 0.55 * up - 2 + (1 - up) * sz * 0.8;
+        if (h.kind === 'gold') { g.fillStyle = 'rgba(255,214,61,.55)'; g.beginPath(); g.arc(cx, yy, sz * 0.6, 0, Math.PI * 2); g.fill(); }
+        F.emoji(h.kind === 'dog' ? '🐶' : '🐭', cx, yy, sz);
+        if (h.hit) F.emoji('💫', cx, yy - sz * 0.5, sz * 0.5);
+        g.restore();
+      }
+      g.fillStyle = '#6fb85c'; g.beginPath(); g.ellipse(cx, cy + ry * 0.9, rx * 1.05, ry * 0.5, 0, 0, Math.PI); g.fill();
+    });
+    for (const p of pops) { g.globalAlpha = 1 - p.t / 0.8; F.text(p.txt, p.x, p.y - p.t * 40, 24); g.globalAlpha = 1; }
+    F.hud(score, total());
+    const bw = Math.min(F.W - 140, 260), bx = (F.W - bw) / 2;
+    g.fillStyle = 'rgba(255,255,255,.6)'; F.rr(bx, 82, bw, 10, 5); g.fill();
+    g.fillStyle = left < 8 ? '#e5484d' : '#ff9f1c'; F.rr(bx, 82, Math.max(0, bw * left / DUR), 10, 5); g.fill();
+    if (state === 'ready') F.intro('Đập chuột', 'Chạm chuột, chuột vàng có xu, tránh cún');
+  });
+  F.el.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.game-x, .game-msg')) return;
+    e.preventDefault();
+    if (state === 'ready') { state = 'play'; return; }
+    if (state !== 'play' || t < stun) return;
+    const { x, y } = F.pos(e);
+    const { cell, ox, oy } = geo();
+    const c = Math.floor((x - ox) / cell), r = Math.floor((y - oy) / cell);
+    if (c < 0 || c > 2 || r < 0 || r > 2) return;
+    const h = holes[r * 3 + c];
+    const cx = ox + c * cell + cell / 2, cy = oy + r * cell + cell * 0.3;
+    if (!h.kind || h.hit || h.t > h.life + 0.05) { stun = t + 0.4; noise(0.06, { vol: 0.08, type: 'lowpass', freq: 400 }); return; }
+    h.hit = true; h.t = Math.max(h.t, h.life);
+    if (h.kind === 'mouse') { score += 1; tone(520, 0.07, { type: 'square', vol: 0.05, glide: 900 }); pops.push({ txt: '+1', x: cx, y: cy, t: 0 }); }
+    if (h.kind === 'gold') { score += 3; coins += 1; SFX.coin(); pops.push({ txt: '+🪙', x: cx, y: cy, t: 0 }); }
+    if (h.kind === 'dog') { left = Math.max(0, left - 3); SFX.hit(); if (navigator.vibrate) navigator.vibrate(40); pops.push({ txt: '-3 giây', x: cx, y: cy, t: 0 }); }
+  });
+}
+
+function openMemoGame() {
+  const F = gameFrame('memo', 'Lật thẻ');
+  if (!F) return;
+  const g = F.g;
+  const EMO = ['🐟', '🐭', '🧶', '🐱', '🥛', '🍗', '🐠', '🦴', '🌸', '⭐', '🎀', '🍩', '🐦', '🦋'];
+  const DUR = 60;
+  let state, cards, open, lock, score, coins, left, board, rows, pops, t;
+  const deal = () => {
+    board += 1;
+    const pairs = board === 1 ? 6 : 8;
+    rows = (pairs * 2) / 4;
+    const pool = [...EMO].sort(() => Math.random() - 0.5).slice(0, pairs);
+    cards = [...pool, ...pool].sort(() => Math.random() - 0.5).map((e) => ({ e, up: false, done: false, f: 0 }));
+    open = []; lock = false;
+  };
+  const reset = () => { state = 'ready'; score = 0; coins = 0; left = DUR; board = 0; pops = []; t = 0; deal(); };
+  F.again = reset;
+  reset();
+  const geo = () => {
+    const gap = 10, top = 120, avail = F.H - top - 40;
+    const cw = Math.min((F.W - 32 - 3 * gap) / 4, (avail - (rows - 1) * gap) / rows / 1.25, 110);
+    const ch = cw * 1.25;
+    return { gap, cw, ch, ox: (F.W - (4 * cw + 3 * gap)) / 2, oy: top + Math.max(0, (avail - (rows * ch + (rows - 1) * gap)) / 2) };
+  };
+  const total = () => coins + Math.floor(score / 4);
+  F.loop((dt) => {
+    t += dt;
+    if (state === 'play') {
+      left -= dt;
+      if (left <= 0) { left = 0; state = 'over'; SFX.chime([784, 659, 523], 0.12, 0.08); F.finish('Hết giờ ⏰', score, total()); }
+    }
+    for (const c of cards) c.f += ((c.up || c.done ? 1 : 0) - c.f) * Math.min(1, dt * 14);
+    pops = pops.filter((p) => (p.t += dt) < 1);
+    const bg = g.createLinearGradient(0, 0, 0, F.H);
+    bg.addColorStop(0, '#ffe3ef'); bg.addColorStop(1, '#d7c9ff');
+    g.fillStyle = bg; g.fillRect(0, 0, F.W, F.H);
+    const { gap, cw, ch, ox, oy } = geo();
+    cards.forEach((c, i) => {
+      const x = ox + (i % 4) * (cw + gap), y = oy + Math.floor(i / 4) * (ch + gap);
+      const sx = Math.max(0.04, Math.abs(Math.cos(c.f * Math.PI)));
+      const face = c.f > 0.5;
+      g.save(); g.translate(x + cw / 2, y + ch / 2); g.scale(sx, 1);
+      g.fillStyle = 'rgba(0,0,0,.12)'; F.rr(-cw / 2 + 2, -ch / 2 + 4, cw, ch, 12); g.fill();
+      g.fillStyle = face ? (c.done ? '#e9fbe5' : '#fff') : '#8b5cf6'; F.rr(-cw / 2, -ch / 2, cw, ch, 12); g.fill();
+      if (face) { if (c.done) g.globalAlpha = 0.75; F.emoji(c.e, 0, 2, cw * 0.5); g.globalAlpha = 1; }
+      else { g.fillStyle = 'rgba(255,255,255,.25)'; F.emoji('🐾', 0, 2, cw * 0.36); }
+      g.restore();
+    });
+    for (const p of pops) { g.globalAlpha = 1 - p.t; F.text(p.txt, F.W / 2, F.H / 2 - p.t * 40, 30); g.globalAlpha = 1; }
+    F.hud(score, total());
+    const bw = Math.min(F.W - 140, 260), bx = (F.W - bw) / 2;
+    g.fillStyle = 'rgba(255,255,255,.7)'; F.rr(bx, 82, bw, 10, 5); g.fill();
+    g.fillStyle = left < 10 ? '#e5484d' : '#8b5cf6'; F.rr(bx, 82, Math.max(0, bw * Math.min(1, left / DUR)), 10, 5); g.fill();
+    if (state === 'ready') F.intro('Lật thẻ', 'Tìm cặp giống nhau trước khi hết giờ');
+  });
+  F.el.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.game-x, .game-msg')) return;
+    e.preventDefault();
+    if (state === 'ready') { state = 'play'; return; }
+    if (state !== 'play' || lock) return;
+    const { x, y } = F.pos(e);
+    const { gap, cw, ch, ox, oy } = geo();
+    const c = Math.floor((x - ox) / (cw + gap)), r = Math.floor((y - oy) / (ch + gap));
+    if (c < 0 || c > 3 || r < 0 || r >= rows) return;
+    if (x - ox - c * (cw + gap) > cw || y - oy - r * (ch + gap) > ch) return;
+    const card = cards[r * 4 + c];
+    if (!card || card.up || card.done) return;
+    card.up = true; open.push(card);
+    tone(700, 0.05, { type: 'triangle', vol: 0.05 });
+    if (open.length < 2) return;
+    const [a, b] = open;
+    open = [];
+    if (a.e === b.e) {
+      a.done = b.done = true; score += 1;
+      SFX.chime([988, 1319], 0.07, 0.07);
+      if (cards.every((k) => k.done)) {
+        coins += 3; left = Math.min(DUR, left + 6);
+        SFX.coin(); pops.push({ txt: '+3 🪙  +6 giây', t: 0 });
+        lock = true;
+        F.after(0.9, () => { if (state === 'play') deal(); });
+      }
+    } else {
+      lock = true;
+      F.after(0.65, () => { a.up = false; b.up = false; lock = false; });
+    }
+  });
+}
+
 function petRatesForm() {
   const r = petRates(S.pet);
   const idx = (v) => { let best = 0; PET_RATE_STEPS.forEach((x, i) => { if (Math.abs(x - v) < Math.abs(PET_RATE_STEPS[best] - v)) best = i; }); return best; };
@@ -3531,7 +3892,7 @@ function renderPet() {
       <div class="card pet-shop" id="pet-shop"></div>
       <div class="card pet-ach" id="pet-ach"></div>
       <div class="card pet-decor" id="pet-decor"></div>
-      <div class="card pet-game" id="pet-game"></div>
+      <div class="card pet-games" id="pet-game"></div>
     </div></div>`;
     view.onclick = (e) => {
       const b = e.target.closest('[data-pa]');
@@ -3540,7 +3901,8 @@ function renderPet() {
       if (stealing && e.target.closest('#p-cat, #p-arm')) return petStealStop();
       if (e.target.closest('#pet-mic')) return petListenToggle();
       if (e.target.closest('#pet-snd')) { LS.set('petSound', sndOn() ? 0 : 1); e.target.closest('#pet-snd').textContent = sndOn() ? '🔊' : '🔇'; if (sndOn()) { petMusicStart(); SFX.meow(); } else petMusicStop(); return; }
-      if (e.target.closest('[data-game]')) return openCatGame();
+      const gb = e.target.closest('[data-game]');
+      if (gb) return openGame(gb.dataset.game);
       if (e.target.closest('[data-shop]')) return openPetShop();
       if (e.target.closest('[data-buy]')) return petBuyFish();
       if (e.target.closest('#p-cat')) { if (talk) return; return petAction('pet'); }
@@ -3582,7 +3944,8 @@ function renderPet() {
   const owned = petOwned(d).length;
   $('#pet-shop').innerHTML = `<div class="game-l"><b>🛍️ Cửa hàng</b><span>${ITEMS.length - 1} món quần áo, tóc, mũ, phụ kiện, màu lông${owned ? ` · Đã có ${owned}` : ''}</span></div><div class="game-r"><span class="coins">🪙 ${d.coins || 0} xu</span><button class="btn small" data-shop="1">Xem</button></div>`;
   const gb = d.gameBest || null;
-  $('#pet-game').innerHTML = `<div class="game-l"><b>🎮 Game</b><span>Mèo bay${gb ? ` · Kỷ lục ${gb.score} của ${esc(nameOf(gb.by))}` : ''}</span></div><div class="game-r"><span class="coins">🪙 ${d.coins || 0} xu</span><button class="btn small" data-game="1">Chơi</button></div>`;
+  $('#pet-game').innerHTML = `<div class="games-head"><b>🎮 Game</b><span class="coins">🪙 ${d.coins || 0} xu</span></div>
+    <div class="games-list">${GAMES.map(([k, e, n, line]) => { const b = gameBestOf(d, k); return `<button class="game-item" data-game="${k}"><span class="gi-e">${e}</span><b>${n}</b><small>${b && b.score ? `Kỷ lục ${b.score} · ${esc(nameOf(b.by))}` : line}</small></button>`; }).join('')}</div>`;
   const pg = petProgress(d);
   DECOR.forEach(([id]) => svg.classList.toggle('d-' + id, decorOn(d, id)));
   const earned = BADGES.filter((b) => b[3](pg));
@@ -3711,7 +4074,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.7</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.8</p>
   </div></div>`;
   const bgm = $('#bgmode');
   if (bgm) bgm.onclick = async (e) => {

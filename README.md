@@ -42,7 +42,11 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Cho cá ăn, thay nước bể cá
 - Cá lớn dần sau mỗi lần cho ăn, nước bẩn thì cá chậm lớn
 - Khi cá đủ lớn, mèo nhảy lên bắt cá ăn, bể trống cho tới khi mua cá mới với giá 10 xu
-- Mini game Mèo bay ở cuối tab Thú cưng, nhặt xu giữa các cột cào móng, xu dùng chung cho cả hai người
+- Bốn mini game ở cuối tab Thú cưng để kiếm xu, xu dùng chung cho cả hai người:
+  - Mèo bay: chạm để bay qua các cột cào móng, nhặt xu giữa các cột
+  - Hứng cá: kéo mèo qua lại hứng cá rơi, né giày cũ, có 3 mạng
+  - Đập chuột: chạm chuột trong 40 giây, chuột vàng cho xu, chạm nhầm cún bị trừ 3 giây
+  - Lật thẻ: tìm cặp thẻ giống nhau trong 60 giây, xong mỗi bàn được 3 xu và thêm giờ
 - Nhạc nền nhẹ khi mở tab Thú cưng và âm thanh cho từng hoạt động, bật tắt bằng nút loa
 - Chỉ số tự giảm theo thời gian, người kia mở ứng dụng sẽ thấy cùng trạng thái
 - Đặt tên cho mèo và cá
