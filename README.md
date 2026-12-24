@@ -25,7 +25,7 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Gõ nhanh `Mua sơn 1.2tr` sẽ tự điền chi phí 1.200.000 ₫
 - Số ngày dự kiến và ngày bắt đầu, chia nhiệm vụ theo phần Chuẩn bị, Ngày 1, Ngày 2…
 - Kéo thả để sắp xếp nhiệm vụ hoặc chuyển sang ngày khác
-- Mỗi người chấm dự án từ 1 đến 5 sao, chấm 5 sao sẽ có tim bay khắp màn hình
+- Mỗi người chấm dự án từ 1 đến 5 sao kèm lời nhận xét, bấm Xác nhận mới lưu, chấm 5 sao sẽ có tim bay khắp màn hình
 - Mục Hôm nay ở đầu trang Dự án, nhắc việc mỗi ngày theo giờ đã chọn
 
 **Story**

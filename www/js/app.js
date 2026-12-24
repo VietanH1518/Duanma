@@ -1837,25 +1837,51 @@ function projRating(p) {
 }
 function rateCardHtml(p) {
   const r = p.ratings || {};
+  const rv = p.reviews || {};
   const mine = r[S.me] || 0;
-  const theirs = r[S.other] || 0;
+  const row = (u) => {
+    const n = r[u] || 0;
+    const t = rv[u] && rv[u].text;
+    return `<div class="rv-row"><div class="rate-name"><b>${esc(nameOf(u))}</b>${n ? `<span class="rs">${starRow(n)}</span>` : '<span class="muted">chưa chấm</span>'}${n && rv[u] && rv[u].ts ? `<span class="muted rate-ts">${new Date(rv[u].ts).toLocaleDateString('vi-VN')}</span>` : ''}</div>${t ? `<div class="rate-text">${esc(t)}</div>` : ''}</div>`;
+  };
   return `<div class="card rate-card">
     <div class="rate-top"><b>Đánh giá</b>${projRating(p) ? `<span class="muted">Trung bình ${String(projRating(p)).replace('.', ',')} ★</span>` : ''}</div>
     <div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button data-rate="${n}" class="${n <= mine ? 'on' : ''}" aria-label="${n} sao">★</button>`).join('')}</div>
-    <div class="rate-who muted">${esc(nameOf(S.me))} <span class="rs">${starRow(mine)}</span> · ${esc(nameOf(S.other))} ${theirs ? `<span class="rs">${starRow(theirs)}</span>` : 'chưa chấm'}</div>
+    ${row(S.me)}${row(S.other)}
   </div>`;
 }
+const RATE_WORDS = ['', 'Chưa ổn', 'Tạm được', 'Khá ổn', 'Rất tốt', 'Tuyệt vời'];
 function rateProject(p, n) {
   if (!(n >= 1 && n <= 5)) return;
-  const cur = (p.ratings || {})[S.me] || 0;
-  const v = cur === n ? 0 : n;
-  mutateProjects((d) => {
-    const x = d.projects.find((q) => q.id === p.id);
-    if (!x) return;
-    x.ratings = x.ratings || {};
-    if (v) x.ratings[S.me] = v; else delete x.ratings[S.me];
-  }, v ? `${nameOf(S.me)} chấm ${v} sao cho ${p.name}` : `${nameOf(S.me)} bỏ đánh giá ${p.name}`);
-  if (v === 5) heartBurst();
+  const had = (p.ratings || {})[S.me] || 0;
+  const oldText = ((p.reviews || {})[S.me] || {}).text || '';
+  let v = n;
+  openSheet(`<h3>Đánh giá ${esc(p.name)}</h3>
+    <div class="stars big" id="rs">${[1, 2, 3, 4, 5].map((k) => `<button data-k="${k}" aria-label="${k} sao">★</button>`).join('')}</div>
+    <div class="rate-word" id="rw"></div>
+    <textarea class="input" id="rt" rows="4" maxlength="500" placeholder="Viết vài dòng nhận xét">${esc(oldText)}</textarea>
+    <div class="actions">${had ? '<button class="btn ghost" id="rdel">Bỏ đánh giá</button>' : '<button class="btn ghost" id="cancel">Huỷ</button>'}<button class="btn" id="rok">Xác nhận</button></div>`, (sh, close) => {
+    const paint = () => {
+      sh.querySelectorAll('#rs button').forEach((b) => b.classList.toggle('on', +b.dataset.k <= v));
+      $('#rw', sh).textContent = RATE_WORDS[v];
+    };
+    paint();
+    $('#rs', sh).onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) { v = +b.dataset.k; paint(); } };
+    if ($('#cancel', sh)) $('#cancel', sh).onclick = close;
+    const save = (val, text) => {
+      close();
+      mutateProjects((d) => {
+        const x = d.projects.find((q) => q.id === p.id);
+        if (!x) return;
+        x.ratings = x.ratings || {};
+        x.reviews = x.reviews || {};
+        if (val) { x.ratings[S.me] = val; x.reviews[S.me] = { text, ts: Date.now() }; } else { delete x.ratings[S.me]; delete x.reviews[S.me]; }
+      }, val ? `${nameOf(S.me)} chấm ${val} sao cho ${p.name}` : `${nameOf(S.me)} bỏ đánh giá ${p.name}`);
+      if (val === 5) heartBurst();
+    };
+    if ($('#rdel', sh)) $('#rdel', sh).onclick = () => { if (confirm('Bỏ đánh giá dự án này?')) save(0, ''); };
+    $('#rok', sh).onclick = () => save(v, $('#rt', sh).value.trim());
+  });
 }
 function heartBurst() {
   const old = document.querySelector('.heart-burst');
@@ -3593,7 +3619,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.5</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.6</p>
   </div></div>`;
   const bgm = $('#bgmode');
   if (bgm) bgm.onclick = async (e) => {
