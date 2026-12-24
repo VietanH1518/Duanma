@@ -413,17 +413,17 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 @keyframes pyarn { 0% { transform: translate(178px, 196px); } 25% { transform: translate(196px, 170px) rotate(160deg); } 50% { transform: translate(170px, 196px) rotate(300deg); } 75% { transform: translate(188px, 182px) rotate(420deg); } 100% { transform: translate(178px, 196px) rotate(540deg); } }
 .p-yarnball { fill: #a78bfa; }
 .p-yarnline { fill: none; stroke: #7c5ce0; stroke-width: 1.6; }
-.p-fur { fill: #f4a259; }
-.p-belly { fill: #fde8d0; }
-.p-earin { fill: #f7b6b6; }
-.p-stripe { stroke: #d9822b; stroke-width: 3; stroke-linecap: round; }
+.p-fur { fill: var(--fur, #f4a259); }
+.p-belly { fill: var(--belly, #fde8d0); }
+.p-earin { fill: var(--earin, #f7b6b6); }
+.p-stripe { stroke: var(--stripe, #d9822b); stroke-width: 3; stroke-linecap: round; }
 .p-eye { fill: #2b2b2b; }
 .p-line { fill: none; stroke: #2b2b2b; stroke-width: 2.6; stroke-linecap: round; }
 .p-nose { fill: #e88b8b; }
 .p-whisker { stroke: #8a6a50; stroke-width: 1.4; stroke-linecap: round; opacity: .7; }
 .p-blush { fill: #ff9f9f; opacity: 0; transition: opacity .3s; }
 .happy .p-blush, .petting .p-blush { opacity: .6; }
-.p-tailp { fill: none; stroke: #f4a259; stroke-width: 11; stroke-linecap: round; }
+.p-tailp { fill: none; stroke: var(--fur, #f4a259); stroke-width: 11; stroke-linecap: round; }
 .p-tail { animation: ptail 2.2s ease-in-out infinite; }
 @keyframes ptail { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(14deg); } }
 .p-blink { animation: pblink 5s infinite; }
@@ -709,3 +709,31 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 @keyframes hbBlink { 0% { opacity: 0; transform: scale(.4); } 30% { opacity: 1; transform: scale(1.1); } 60% { opacity: .3; transform: scale(.9); } 80% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.6) translateY(-20px); } }
 .native, .native body { touch-action: pan-x pan-y; }
 .rate-name b { text-align: left; }
+
+.pet-shop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pet-svg.has-hat .dec-bow, .pet-svg.has-hat .dec-flower, .pet-svg.has-hat .dec-party, .pet-svg.has-hat .dec-crown { display: none !important; }
+.shop-sheet { padding-bottom: 0 !important; display: flex; flex-direction: column; height: 92dvh; overflow: hidden !important; }
+.shop { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.shop-top { display: flex; align-items: center; gap: 14px; }
+.shop-prev { width: 132px; height: 150px; flex: none; border-radius: 18px; background: linear-gradient(#fdf3e1, #f2e2c4); display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
+.shop-prev svg { width: 128px; height: 152px; }
+.shop-info h3 { margin: 0 0 6px !important; }
+.shop-coins { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+.shop-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 12px 0 8px; flex: none; scrollbar-width: none; }
+.shop-tabs::-webkit-scrollbar { display: none; }
+.shop-tabs button { flex: none; border: 1px solid var(--border); background: var(--card); color: inherit; border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+.shop-tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.shop-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-content: start; padding-bottom: 12px; }
+.shop-item { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 14px; border: 2px solid transparent; background: var(--card); color: inherit; font: inherit; cursor: pointer; }
+.shop-item b { font-size: 12px; line-height: 1.25; text-align: center; font-weight: 600; min-height: 30px; }
+.shop-item small { font-size: 12px; color: var(--muted); }
+.shop-item.on { border-color: #3fb950; }
+.shop-item.on small { color: #2f9e44; font-weight: 600; }
+.shop-item.sel { border-color: var(--accent); }
+.shop-thumb { width: 72px; height: 66px; }
+.shop-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); min-height: 64px; }
+.sb-name { display: flex; flex-direction: column; min-width: 0; }
+.sb-name b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-name small { color: var(--muted); }
+.shop-top { position: relative; }
+.sh-close { position: absolute; top: -4px; right: 0; }

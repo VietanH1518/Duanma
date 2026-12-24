@@ -51,6 +51,7 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Chỉnh tốc độ đói, buồn chán, bẩn, hồi năng lượng của mèo và tốc độ đói, nước bẩn, lớn của cá, từ x0,25 đến x10, trong Cài đặt
 - Mỗi lần cho mèo ăn tốn 1 gói hạt, cứ 10 tin nhắn giữa hai người được thêm 1 gói, hoặc mua 1 gói với giá 3 xu
 - Mèo mắc vệ sinh theo thời gian, bấm Vệ sinh để mèo ra khay cát, để lâu mèo sẽ bẩn nhanh hơn
+- Cửa hàng trong tab Thú cưng với hơn 240 món: 60 bộ quần áo, 55 kiểu tóc, 52 loại mũ, 60 phụ kiện và 20 màu lông, giá 10 đến 50 xu, chạm để mặc thử trước khi mua, đồ đã mua nằm trong Tủ đồ
 - Khi đang mở tab Thú cưng, mèo thỉnh thoảng lén vươn tay bắt trộm cá, bấm vào mèo để ngăn lại
 - Bấm nút micro, mèo vểnh tai nghe rồi nhại lại bằng giọng cao
 

@@ -2,6 +2,7 @@ import { encryptConfig, decryptConfig, isConfigCode, bytesToB64 } from './crypto
 import { GitHubStore, DemoStore } from './store.js';
 import { BUILTIN, EMOJI_STICKERS, EMOJI_CATS, builtinUrl } from './stickers.js';
 import { idbGet, idbSet, idbClear } from './cache.js';
+import { ITEMS, ITEM, SHOP_CATS, DEFAULT_SKIN, applyOutfit, thumbSvg } from './wardrobe.js';
 
 const APP = 'Duanma';
 const $ = (s, el = document) => el.querySelector(s);
@@ -2430,6 +2431,7 @@ const PET_ACT = {
   feed: 'cho mèo ăn', pet: 'vuốt mèo', bath: 'tắm cho mèo', play: 'chơi với mèo', sleep: 'cho mèo đi ngủ', wake: 'đánh thức mèo', potty: 'cho mèo đi vệ sinh', buykib: 'mua hạt mèo',
   fishfeed: 'cho cá ăn', water: 'thay nước bể cá', catch: 'bắt được cá', rename: 'đổi tên', decor: 'trang trí',
   rates: 'chỉnh tốc độ thú cưng', guard: 'ngăn mèo bắt trộm cá', steal: 'để mèo bắt trộm cá', buy: 'mua cá mới',
+  buyitem: 'mua đồ cho mèo', wear: 'thay đồ cho mèo',
 };
 
 const SND = { ctx: null, master: null, music: null };
@@ -2693,6 +2695,7 @@ const CAT_SVG = `
     <ellipse cx="115" cy="172" rx="44" ry="38" class="p-fur"/>
     <ellipse cx="115" cy="182" rx="22" ry="25" class="p-belly"/>
     <ellipse cx="98" cy="207" rx="11" ry="6" class="p-fur p-paw"/><ellipse cx="132" cy="207" rx="11" ry="6" class="p-fur p-paw p-pawr"/>
+    <g class="of-top"></g>
     <g class="p-head">
       <path d="M84 100l4-36 26 22zM146 100l-4-36-26 22z" class="p-fur"/>
       <path d="M90 92l2-20 13 12zM140 92l-2-20-13 12z" class="p-earin"/>
@@ -2713,6 +2716,7 @@ const CAT_SVG = `
       <g class="dec dec-flower" transform="translate(91 84)"><g fill="#fff"><circle cx="0" cy="-6" r="4"/><circle cx="5.7" cy="-1.9" r="4"/><circle cx="3.5" cy="4.9" r="4"/><circle cx="-3.5" cy="4.9" r="4"/><circle cx="-5.7" cy="-1.9" r="4"/></g><circle r="3.6" fill="#ffc83d"/></g>
       <g class="dec dec-party"><path d="M101 84l14-34 14 34z" fill="#7c5cff"/><path d="M110 72h10M107.6 78h14.8" stroke="#ffd166" stroke-width="3"/><circle cx="115" cy="50" r="4.4" fill="#ff6fa5"/></g>
       <g class="dec dec-crown"><path d="M96 84l-3-20 11 9 11-15 11 15 11-9-3 20z" fill="#ffc83d" stroke="#e0a100" stroke-width="1.5" stroke-linejoin="round"/><circle cx="115" cy="76" r="2.6" fill="#ff4d6d"/><circle cx="104" cy="79" r="2" fill="#4dabf7"/><circle cx="126" cy="79" r="2" fill="#4dabf7"/></g>
+      <g class="of-hair"></g><g class="of-hat"></g><g class="of-acc"></g>
     </g>
     <g class="p-dirt"><circle cx="92" cy="168" r="4"/><circle cx="138" cy="160" r="3.4"/><circle cx="128" cy="190" r="3"/></g>
     <g class="p-stink"><path d="M70 150q-6-8 0-16t0-16M160 140q6-8 0-16t0-16" /></g>
@@ -2773,6 +2777,8 @@ const PET_REMOTE = {
   rates: 'vừa chỉnh lại tốc độ của mình và cá',
   guard: 'vừa ngăn mình bắt trộm cá 😿',
   buy: 'vừa mua cá mới thả vào bể nè 🐟',
+  buyitem: 'vừa mua đồ mới cho mình nè 🛍️',
+  wear: 'vừa thay đồ cho mình, xinh không? ✨',
 };
 
 function petSay(text, ms = 3200) {
@@ -2814,6 +2820,8 @@ function petSfx(a) {
   if (a === 'potty') { for (let i = 0; i < 8; i++) noise(0.09, { vol: 0.1, at: 1.2 + i * 0.22 + Math.random() * 0.05, type: 'bandpass', freq: 3200 + Math.random() * 1500, q: 0.8, attack: 0.01 }); SFX.chime([659, 880], 0.14, 0.06, 3.4); }
   if (a === 'buykib') { SFX.coin(); for (let i = 0; i < 4; i++) noise(0.05, { vol: 0.1, at: 0.35 + i * 0.07, freq: 3000, q: 1.5, attack: 0.004 }); }
   if (a === 'buy') { SFX.coin(); SFX.splash(0.3); SFX.bubbles(6, 0.5); }
+  if (a === 'buyitem') { SFX.coin(); SFX.sparkle(0.25); }
+  if (a === 'wear') SFX.sparkle();
 }
 
 function petPlay(a) {
@@ -2894,7 +2902,7 @@ async function mutatePet(fn, act, local = true) {
     d = d && d.cat ? d : petDefault(now);
     petSettle(d, now);
     fn(d);
-    if (!['rename', 'decor', 'rates', 'steal', 'buykib'].includes(act)) {
+    if (!['rename', 'decor', 'rates', 'steal', 'buykib', 'buyitem', 'wear'].includes(act)) {
       d.acts = (d.acts || 0) + 1;
       const k = ymd(new Date(now));
       const days = d.days || [];
@@ -3394,6 +3402,85 @@ function petListenStop(idle) {
   if (idle) petSay('Không nghe ai nói nữa, mình nghỉ tai chút nha');
 }
 
+const petWear = (d) => ({ ...((d && d.wardrobe && d.wardrobe.wear) || {}) });
+const petOwned = (d) => (d && d.wardrobe && d.wardrobe.own) || [];
+const petHas = (d, id) => id === DEFAULT_SKIN || petOwned(d).includes(id);
+
+function openPetShop() {
+  let tab = LS.get('shopTab') || 'top';
+  let sel = null;
+  openSheet(`<div class="shop">
+    <div class="shop-top"><div class="shop-prev"><svg viewBox="40 30 160 190" class="pet-svg shop-cat">${CAT_SVG.slice(CAT_SVG.indexOf('<g id="p-cat">'), CAT_SVG.indexOf('<g id="p-arm">')).replace(/ id="[^"]*"/g, '')}</svg></div>
+      <button class="icon-btn sh-close" aria-label="Đóng">${I.x}</button><div class="shop-info"><h3>Cửa hàng</h3><div class="shop-coins" id="sh-coins"></div><div class="muted" id="sh-own"></div></div></div>
+    <div class="shop-tabs" id="sh-tabs"></div>
+    <div class="shop-grid" id="sh-grid"></div>
+    <div class="shop-bar" id="sh-bar"></div>
+  </div>`, (sh, close) => {
+    sh.classList.add('shop-sheet');
+    const prev = $('.shop-cat', sh);
+    const draw = () => {
+      const d = petNow();
+      const wear = petWear(d);
+      const look = { ...wear };
+      const it = sel && ITEM[sel];
+      if (it) look[it.cat] = wear[it.cat] === it.id && it.cat !== 'skin' ? null : it.id;
+      applyOutfit(prev, look);
+      $('#sh-coins', sh).textContent = `🪙 ${d.coins || 0} xu`;
+      $('#sh-own', sh).textContent = `Đã có ${petOwned(d).length}/${ITEMS.length - 1} món`;
+      const tabs = [...SHOP_CATS, ['own', 'Tủ đồ', '🧺']];
+      $('#sh-tabs', sh).innerHTML = tabs.map(([k, n, e]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${e} ${n}</button>`).join('');
+      const list = tab === 'own' ? ITEMS.filter((x) => petHas(d, x.id)) : ITEMS.filter((x) => x.cat === tab);
+      $('#sh-grid', sh).innerHTML = list.map((x) => {
+        const has = petHas(d, x.id), on = wear[x.cat] === x.id || (x.cat === 'skin' && !wear.skin && x.id === DEFAULT_SKIN);
+        return `<button class="shop-item ${on ? 'on' : ''} ${sel === x.id ? 'sel' : ''}" data-item="${x.id}">${thumbSvg(x)}<b>${esc(x.name)}</b><small>${on ? 'Đang mặc' : has ? 'Đã có' : x.price ? `🪙 ${x.price}` : 'Miễn phí'}</small></button>`;
+      }).join('') || '<div class="empty">Chưa có món nào</div>';
+      const bar = $('#sh-bar', sh);
+      if (!it) { bar.innerHTML = '<span class="muted">Chạm vào một món để thử</span>'; return; }
+      const has = petHas(d, it.id), on = wear[it.cat] === it.id || (it.cat === 'skin' && !wear.skin && it.id === DEFAULT_SKIN);
+      const short = (d.coins || 0) < it.price;
+      bar.innerHTML = `<div class="sb-name"><b>${esc(it.name)}</b><small>${has ? (on ? 'Đang mặc' : 'Đã có') : `🪙 ${it.price} xu`}</small></div>`
+        + (has ? (on ? (it.cat === 'skin' ? '<button class="btn small" disabled>Đang dùng</button>' : '<button class="btn small ghost" data-off="1">Cởi ra</button>') : '<button class="btn small" data-on="1">Mặc</button>')
+          : `<button class="btn small" data-buyit="1" ${short ? 'disabled' : ''}>${short ? `Thiếu ${it.price - (d.coins || 0)} xu` : `Mua · ${it.price} xu`}</button>`);
+    };
+    sh.onclick = async (e) => {
+      if (e.target.closest('.sh-close')) return close();
+      const tb = e.target.closest('[data-tab]');
+      if (tb) { tab = tb.dataset.tab; LS.set('shopTab', tab); sel = null; draw(); $('#sh-grid', sh).scrollTop = 0; return; }
+      const ib = e.target.closest('[data-item]');
+      if (ib) { sel = sel === ib.dataset.item ? null : ib.dataset.item; SFX.pop && SFX.pop(); draw(); return; }
+      const it = sel && ITEM[sel];
+      if (!it) return;
+      if (e.target.closest('[data-buyit]')) {
+        const d = petNow();
+        if ((d.coins || 0) < it.price) return toast(`Cần ${it.price} xu, chơi Mèo bay để kiếm thêm nhé`);
+        await mutatePet((x) => {
+          if ((x.coins || 0) < it.price) return;
+          const w = x.wardrobe = { own: [], wear: {}, ...(x.wardrobe || {}) };
+          if (w.own.includes(it.id)) return;
+          x.coins = (x.coins || 0) - it.price;
+          w.own = [...w.own, it.id];
+          w.wear = { ...(w.wear || {}), [it.cat]: it.id };
+        }, 'buyitem');
+        petSfx('buyitem');
+        toast(`Đã mua ${it.name}`);
+        draw();
+        return;
+      }
+      const on = !!e.target.closest('[data-on]'), off = !!e.target.closest('[data-off]');
+      if (on || off) {
+        await mutatePet((x) => {
+          const w = x.wardrobe = { own: [], wear: {}, ...(x.wardrobe || {}) };
+          w.wear = { ...(w.wear || {}), [it.cat]: on ? it.id : null };
+        }, 'wear');
+        petSfx('wear');
+        if (off) sel = null;
+        draw();
+      }
+    };
+    draw();
+  });
+}
+
 function petDecor(id) {
   const it = DECOR.find((x) => x[0] === id);
   if (!it) return;
@@ -3441,6 +3528,7 @@ function renderPet() {
       <div class="pet-head"><button class="pet-name" id="pet-name"></button><span class="muted" id="pet-mood"></span></div>
       <div class="pet-actions" id="pet-actions">${PET_BTNS.map(([k, e, n]) => `<button class="pact" data-pa="${k}"><span>${e}</span><b>${n}</b></button>`).join('')}</div>
       <div class="card pet-stats" id="pet-stats"></div>
+      <div class="card pet-shop" id="pet-shop"></div>
       <div class="card pet-ach" id="pet-ach"></div>
       <div class="card pet-decor" id="pet-decor"></div>
       <div class="card pet-game" id="pet-game"></div>
@@ -3453,6 +3541,7 @@ function renderPet() {
       if (e.target.closest('#pet-mic')) return petListenToggle();
       if (e.target.closest('#pet-snd')) { LS.set('petSound', sndOn() ? 0 : 1); e.target.closest('#pet-snd').textContent = sndOn() ? '🔊' : '🔇'; if (sndOn()) { petMusicStart(); SFX.meow(); } else petMusicStop(); return; }
       if (e.target.closest('[data-game]')) return openCatGame();
+      if (e.target.closest('[data-shop]')) return openPetShop();
       if (e.target.closest('[data-buy]')) return petBuyFish();
       if (e.target.closest('#p-cat')) { if (talk) return; return petAction('pet'); }
       if (e.target.closest('#p-tank') && petNow().fish.food <= 60) return petAction('fishfeed');
@@ -3489,6 +3578,9 @@ function renderPet() {
     : `<div class="pet-col"><h4>${esc(f.name)}</h4>${petBar('No bụng', f.food, 'fish')}${petBar('Nước sạch', f.water, 'fish')}${petBar('Lớn', f.size, 'fish grow')}</div>`}
     <div class="kib-row"><span>🥫 <b>${kb}</b> gói hạt mèo</span><button class="btn small kib-buy" data-buykib="1">Mua 1 gói · ${KIB_PRICE} xu</button><div class="kib-bar"><i style="width:${(10 - kibNext(d)) * 10}%"></i></div><small>Thêm 1 gói sau ${kibNext(d)} tin nhắn</small><small class="kib-coins">🪙 ${d.coins || 0} xu</small></div>`;
   svg.classList.toggle('nofish', !!f.gone);
+  applyOutfit(svg, petWear(d));
+  const owned = petOwned(d).length;
+  $('#pet-shop').innerHTML = `<div class="game-l"><b>🛍️ Cửa hàng</b><span>${ITEMS.length - 1} món quần áo, tóc, mũ, phụ kiện, màu lông${owned ? ` · Đã có ${owned}` : ''}</span></div><div class="game-r"><span class="coins">🪙 ${d.coins || 0} xu</span><button class="btn small" data-shop="1">Xem</button></div>`;
   const gb = d.gameBest || null;
   $('#pet-game').innerHTML = `<div class="game-l"><b>🎮 Game</b><span>Mèo bay${gb ? ` · Kỷ lục ${gb.score} của ${esc(nameOf(gb.by))}` : ''}</span></div><div class="game-r"><span class="coins">🪙 ${d.coins || 0} xu</span><button class="btn small" data-game="1">Chơi</button></div>`;
   const pg = petProgress(d);
@@ -3619,7 +3711,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.6</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.7</p>
   </div></div>`;
   const bgm = $('#bgmode');
   if (bgm) bgm.onclick = async (e) => {
