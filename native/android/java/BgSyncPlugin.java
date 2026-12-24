@@ -2,6 +2,8 @@ package com.duanma.app;
 
 import android.Manifest;
 import android.app.NotificationManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -11,6 +13,10 @@ import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.CancellationSignal;
 import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import java.io.OutputStream;
 import android.os.PowerManager;
 import android.provider.Settings;
 import com.getcapacitor.JSObject;
@@ -219,5 +225,77 @@ public class BgSyncPlugin extends Plugin {
         PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
         r.put("unrestricted", pm.isIgnoringBatteryOptimizations(ctx.getPackageName()));
         return r;
+    }
+
+    @PluginMethod
+    public void saveBegin(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 29) {
+            call.reject("Cần Android 10 trở lên");
+            return;
+        }
+        String name = call.getString("name", "duanma-" + System.currentTimeMillis() + ".jpg");
+        String mime = call.getString("mime", "image/jpeg");
+        boolean video = mime.startsWith("video/");
+        try {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, (video ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_PICTURES) + "/Duanma");
+            v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            Uri col = video
+                ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+            Uri uri = getContext().getContentResolver().insert(col, v);
+            if (uri == null) {
+                call.reject("Không tạo được tệp");
+                return;
+            }
+            JSObject r = new JSObject();
+            r.put("id", uri.toString());
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject(e.getMessage() == null ? "Lỗi lưu tệp" : e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void saveChunk(final PluginCall call) {
+        final String id = call.getString("id");
+        final String data = call.getString("data");
+        if (id == null || data == null) {
+            call.reject("Thiếu dữ liệu");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+                ContentResolver cr = getContext().getContentResolver();
+                try (OutputStream os = cr.openOutputStream(Uri.parse(id), "wa")) {
+                    if (os == null) throw new Exception("Không mở được tệp");
+                    os.write(bytes);
+                }
+                call.resolve();
+            } catch (Exception e) {
+                try { getContext().getContentResolver().delete(Uri.parse(id), null, null); } catch (Exception ignored) { }
+                call.reject(e.getMessage() == null ? "Lỗi ghi tệp" : e.getMessage());
+            }
+        }).start();
+    }
+
+    @PluginMethod
+    public void saveEnd(PluginCall call) {
+        String id = call.getString("id");
+        if (id == null || Build.VERSION.SDK_INT < 29) {
+            call.reject("Thiếu dữ liệu");
+            return;
+        }
+        try {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            getContext().getContentResolver().update(Uri.parse(id), v, null, null);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(e.getMessage() == null ? "Lỗi lưu tệp" : e.getMessage());
+        }
     }
 }

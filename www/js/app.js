@@ -35,6 +35,13 @@ function nativePlugin(name) {
   });
 }
 const BG = nativePlugin('BgSync');
+if (isNative) {
+  document.documentElement.classList.add('native');
+  const vp = document.querySelector('meta[name=viewport]');
+  if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content');
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+}
 const AppPlugin = nativePlugin('App');
 
 const I = {
@@ -1641,8 +1648,29 @@ function hydrateImages(container) {
 function openViewer(url) {
   const ov = $('#overlay');
   ov.innerHTML = `<div class="viewer"><img src="${url}" alt=""><button class="icon-btn close">${I.x}</button>
-    ${isNative ? '' : `<a class="btn ghost small dl" href="${url}" download="duanma-${Date.now()}.jpg">Tải xuống</a>`}</div>`;
+    <a class="btn ghost small dl" href="${url}" download="duanma-${Date.now()}.jpg">Tải xuống</a></div>`;
+  if (isNative) $('.dl', ov).onclick = (e) => { e.preventDefault(); e.stopPropagation(); saveToDevice(url, `duanma-${Date.now()}.jpg`); };
   $('.viewer', ov).onclick = (e) => { if (!e.target.closest('.dl')) closeOverlay(); };
+}
+
+let saving = false;
+async function saveToDevice(url, name, mime) {
+  if (!url || saving || !BG) return;
+  saving = true;
+  toast('Đang lưu về máy…', 1500);
+  try {
+    const blob = await (await fetch(url)).blob();
+    const type = mime || blob.type || 'image/jpeg';
+    const { id } = await BG.saveBegin({ name, mime: type });
+    const step = 3 * 512 * 1024;
+    for (let o = 0; o < blob.size; o += step) {
+      await BG.saveChunk({ id, data: await blobToB64(blob.slice(o, o + step)) });
+    }
+    await BG.saveEnd({ id });
+    toast(type.startsWith('video/') ? 'Đã lưu video vào thư viện' : 'Đã lưu ảnh vào thư viện');
+  } catch (e) {
+    toast('Chưa lưu được: ' + (e.message || e));
+  } finally { saving = false; }
 }
 
 function openSheet(html, bind) {
@@ -1707,7 +1735,7 @@ function renderProjects() {
         <div style="min-width:0;flex:1"><div class="name">${esc(p.name)}</div>${p.desc ? `<div class="desc">${esc(p.desc)}</div>` : ''}</div>
         ${s.total && s.done === s.total ? '<span class="chip ok">Hoàn thành</span>' : ''}</div>
       <div class="progress"><div style="width:${s.pct}%"></div></div>
-      <div class="proj-stats"><span>${s.done}/${s.total} nhiệm vụ${projDays(p) ? ` · ${projDays(p)} ngày` : ''}${storyCount(p.id) ? ` · ${storyCount(p.id)} story` : ''}</span><span>Dự kiến ${money(s.est)}${p.budget ? ` / ${money(p.budget)}` : ''}</span></div>
+      <div class="proj-stats"><span>${projRating(p) ? `<span class="star-mini">★ ${String(projRating(p)).replace('.', ',')}</span> · ` : ''}${s.done}/${s.total} nhiệm vụ${projDays(p) ? ` · ${projDays(p)} ngày` : ''}${storyCount(p.id) ? ` · ${storyCount(p.id)} story` : ''}</span><span>Dự kiến ${money(s.est)}${p.budget ? ` / ${money(p.budget)}` : ''}</span></div>
     </button>`;
   };
   const totalEst = active.reduce((s, p) => s + projStats(p).est, 0);
@@ -1802,6 +1830,48 @@ function assigneeChip(a) {
   return `<span class="chip accent">${esc(nameOf(a))}</span>`;
 }
 
+const starRow = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
+function projRating(p) {
+  const v = Object.values(p.ratings || {}).filter((x) => x > 0);
+  return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : 0;
+}
+function rateCardHtml(p) {
+  const r = p.ratings || {};
+  const mine = r[S.me] || 0;
+  const theirs = r[S.other] || 0;
+  return `<div class="card rate-card">
+    <div class="rate-top"><b>Đánh giá</b>${projRating(p) ? `<span class="muted">Trung bình ${String(projRating(p)).replace('.', ',')} ★</span>` : ''}</div>
+    <div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button data-rate="${n}" class="${n <= mine ? 'on' : ''}" aria-label="${n} sao">★</button>`).join('')}</div>
+    <div class="rate-who muted">${esc(nameOf(S.me))} <span class="rs">${starRow(mine)}</span> · ${esc(nameOf(S.other))} ${theirs ? `<span class="rs">${starRow(theirs)}</span>` : 'chưa chấm'}</div>
+  </div>`;
+}
+function rateProject(p, n) {
+  if (!(n >= 1 && n <= 5)) return;
+  const cur = (p.ratings || {})[S.me] || 0;
+  const v = cur === n ? 0 : n;
+  mutateProjects((d) => {
+    const x = d.projects.find((q) => q.id === p.id);
+    if (!x) return;
+    x.ratings = x.ratings || {};
+    if (v) x.ratings[S.me] = v; else delete x.ratings[S.me];
+  }, v ? `${nameOf(S.me)} chấm ${v} sao cho ${p.name}` : `${nameOf(S.me)} bỏ đánh giá ${p.name}`);
+  if (v === 5) heartBurst();
+}
+function heartBurst() {
+  const old = document.querySelector('.heart-burst');
+  if (old) old.remove();
+  const box = document.createElement('div');
+  box.className = 'heart-burst';
+  const small = Array.from({ length: 14 }, () => {
+    const x = 8 + Math.random() * 84, y = 12 + Math.random() * 76, d = Math.random() * 0.9, z = 18 + Math.random() * 26;
+    return `<span class="hb-s" style="left:${x}%;top:${y}%;font-size:${z}px;animation-delay:${d.toFixed(2)}s">❤️</span>`;
+  }).join('');
+  box.innerHTML = `${small}<span class="hb-big">❤️</span>`;
+  document.body.appendChild(box);
+  box.onclick = () => box.remove();
+  setTimeout(() => box.remove(), 2800);
+}
+
 function renderProjectDetail(view, p) {
   const s = projStats(p);
   const over = p.budget && s.est > p.budget;
@@ -1850,6 +1920,7 @@ function renderProjectDetail(view, p) {
       </div>
       ${over ? `<div class="chip danger" style="margin-top:10px">Dự kiến vượt ngân sách ${money(s.est - p.budget)}</div>` : ''}
     </div>
+    ${rateCardHtml(p)}
     <form class="quick-add" id="qa">${nDays ? daySelect(p, S.addDay, 'qa-d') : ''}<input class="input" id="qa-t" placeholder="Thêm nhiệm vụ" autocomplete="off"><button class="btn" style="width:46px;padding:0">${I.plus}</button></form>
     <div class="filters">${Object.entries(F).map(([k, n]) => `<button data-f="${k}" class="${S.filter === k ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>
     ${nDays ? groups.map(([d, list]) => `<div class="day-head"><b>${dayName(p, d)}</b>${dayDate(p, d) ? `<span>${fmtDate(dayDate(p, d))}</span>` : ''}<span class="day-count">${list.filter((t) => t.done).length}/${list.length}</span><button class="day-add" data-addday="${d}" aria-label="Thêm">${I.plus}</button></div><div class="tasks" data-group="${d}">${list.map(taskRow).join('')}</div>`).join('') : tasks.length ? `<div class="tasks" data-group="0">${tasks.map(taskRow).join('')}</div>` : `<div class="empty"><div class="big">📝</div>${(p.tasks || []).length ? 'Không có nhiệm vụ nào ở mục này' : 'Chưa có nhiệm vụ nào'}</div>`}
@@ -1874,6 +1945,8 @@ function renderProjectDetail(view, p) {
   view.onclick = (e) => {
     const pv = e.target.closest('[data-pv]');
     if (pv) { S.projView = pv.dataset.pv; renderAll(); return; }
+    const rt = e.target.closest('[data-rate]');
+    if (rt) { rateProject(p, parseInt(rt.dataset.rate, 10)); return; }
     const ad = e.target.closest('[data-addday]');
     if (ad) { S.addDay = parseInt(ad.dataset.addday, 10) || 0; if ($('#qa-d')) $('#qa-d').value = String(S.addDay); $('#view .scroll').scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => $('#qa-t') && $('#qa-t').focus(), 200); return; }
     const f = e.target.closest('[data-f]');
@@ -2238,7 +2311,7 @@ function openStory(pid, id) {
   ov.innerHTML = `<div class="viewer sview">
     <div class="smedia"></div>
     <div class="stop"><div class="swho"></div>
-      <a class="icon-btn sdl" title="Tải xuống" ${isNative ? 'hidden' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
+      <a class="icon-btn sdl" title="Tải xuống"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
       <button class="icon-btn sdel" title="Xoá"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
       <button class="icon-btn sclose">${I.x}</button></div>
     <button class="snav prev">${I.back}</button><button class="snav next">${I.back}</button>
@@ -2267,6 +2340,7 @@ function openStory(pid, id) {
         : `<img src="${url}" alt="">`;
       dl.href = url;
       dl.download = `duanma-${it.id}.${it.ext || it.path.split('.').pop()}`;
+      dl.onclick = isNative ? (e) => { e.preventDefault(); saveToDevice(url, dl.download, it.mime); } : null;
     } catch (e) {
       if (list[i].id === want) media.innerHTML = `<div class="sload">Không tải được: ${esc(e.message)}</div>`;
     }
@@ -3519,7 +3593,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.4</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 2.5</p>
   </div></div>`;
   const bgm = $('#bgmode');
   if (bgm) bgm.onclick = async (e) => {
