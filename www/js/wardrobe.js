@@ -183,9 +183,9 @@ export function thumbSvg(it) {
     <path d="M152 188c26-4 34-34 18-54" class="p-tailp"/>
     <ellipse cx="115" cy="172" rx="44" ry="38" class="p-fur"/><ellipse cx="115" cy="182" rx="22" ry="25" class="p-belly"/>
     <ellipse cx="98" cy="207" rx="11" ry="6" class="p-fur"/><ellipse cx="132" cy="207" rx="11" ry="6" class="p-fur"/>
-    ${w.top ? ITEM[w.top].draw('t' + t) : ''}
+    <ellipse cx="115" cy="172" rx="44" ry="38" fill="url(#g-ball)"/>${w.top ? ITEM[w.top].draw('t' + t) : ''}
     <path d="M84 100l4-36 26 22zM146 100l-4-36-26 22z" class="p-fur"/><path d="M90 92l2-20 13 12zM140 92l-2-20-13 12z" class="p-earin"/>
-    <circle cx="115" cy="114" r="35" class="p-fur"/><path d="M108 82l2 9M115 80v10M122 82l-2 9" class="p-stripe"/>
+    <circle cx="115" cy="114" r="35" class="p-fur"/><path d="M108 82l2 9M115 80v10M122 82l-2 9" class="p-stripe"/><circle cx="115" cy="114" r="35" fill="url(#g-ball)"/>
     <ellipse cx="101" cy="112" rx="5" ry="7" class="p-eye"/><ellipse cx="129" cy="112" rx="5" ry="7" class="p-eye"/>
     <path d="M111 121h8l-4 5z" class="p-nose"/><path d="M115 126q-3 6-8 3M115 126q3 6 8 3" class="p-line"/>
     ${w.hair ? ITEM[w.hair].draw() : ''}${w.hat ? ITEM[w.hat].draw() : ''}${w.acc ? ITEM[w.acc].draw() : ''}

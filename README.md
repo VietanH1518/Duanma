@@ -26,6 +26,7 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Số ngày dự kiến và ngày bắt đầu, chia nhiệm vụ theo phần Chuẩn bị, Ngày 1, Ngày 2…
 - Kéo thả để sắp xếp nhiệm vụ hoặc chuyển sang ngày khác
 - Mỗi người chấm dự án từ 1 đến 5 sao kèm lời nhận xét, bấm Xác nhận mới lưu, chấm 5 sao sẽ có tim bay khắp màn hình
+- Ngày này năm trước: story cũ hiện lại ở đầu trang Dự án đúng ngày
 - Mục Hôm nay ở đầu trang Dự án, nhắc việc mỗi ngày theo giờ đã chọn
 
 **Story**
@@ -37,12 +38,18 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Tải lên chạy nền, đóng ứng dụng giữa chừng thì lần mở sau tự tải tiếp
 
 **Thú cưng**
-- Một chú mèo ngồi cạnh bể cá, hai người cùng chăm
+- Ngôi nhà nhiều phòng cho mèo, hai người cùng chăm: phòng khách có bể cá, nhà ăn, nhà vệ sinh, phòng ngủ, phòng game và sân vườn. Vuốt ngang hoặc chạm biểu tượng để đổi phòng, vòng quanh biểu tượng cho biết chỉ số của phòng đó
+- Mèo và căn phòng vẽ kiểu 2.5D có khối, bóng và chiều sâu, mèo nhìn theo ngón tay, phòng nghiêng theo máy
+- Hoàn thành một nhiệm vụ trong dự án được 2 xu, xong cả dự án được 20 xu
+- Điểm danh mỗi ngày và 4 nhiệm vụ hằng ngày để nhận xu
+- Mèo lên cấp theo điểm chăm sóc, mỗi cấp mở thêm tư thế, kiểu dáng hoặc phòng mới và tặng 10 xu
+- Để mèo đói hẳn 12 giờ mèo sẽ ốm, cần mua thuốc 15 xu. Bản APK gửi thông báo khi mèo đói
+- Cửa hàng nội thất với 56 món: giấy dán tường, sàn nhà, giường, cây cào móng, kệ
 - Cho mèo ăn, vuốt ve, tắm, chơi cuộn len, cho đi ngủ, đánh thức
 - Cho cá ăn, thay nước bể cá
 - Cá lớn dần sau mỗi lần cho ăn, nước bẩn thì cá chậm lớn
 - Khi cá đủ lớn, mèo nhảy lên bắt cá ăn, bể trống cho tới khi mua cá mới với giá 10 xu
-- Bốn mini game ở cuối tab Thú cưng để kiếm xu, xu dùng chung cho cả hai người:
+- Bốn mini game trong phòng game để kiếm xu, xu dùng chung cho cả hai người:
   - Mèo bay: chạm để bay qua các cột cào móng, nhặt xu giữa các cột
   - Hứng cá: kéo mèo qua lại hứng cá rơi, né giày cũ, có 3 mạng
   - Đập chuột: chạm chuột trong 40 giây, chuột vàng cho xu, chạm nhầm cún bị trừ 3 giây
@@ -54,12 +61,13 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Đồ trang trí cho mèo, bể cá và căn phòng, mở khoá bằng điểm chăm sóc và số việc đã xong
 - Chỉnh tốc độ đói, buồn chán, bẩn, hồi năng lượng của mèo và tốc độ đói, nước bẩn, lớn của cá, từ x0,25 đến x10, trong Cài đặt
 - Mỗi lần cho mèo ăn tốn 1 gói hạt, cứ 10 tin nhắn giữa hai người được thêm 1 gói, hoặc mua 1 gói với giá 3 xu
-- Mèo mắc vệ sinh theo thời gian, bấm Vệ sinh để mèo ra khay cát, để lâu mèo sẽ bẩn nhanh hơn
+- Mèo mắc vệ sinh theo thời gian, vào nhà vệ sinh để mèo ra khay cát, để lâu mèo sẽ bẩn nhanh hơn
 - Cửa hàng trong tab Thú cưng với hơn 240 món: 60 bộ quần áo, 55 kiểu tóc, 52 loại mũ, 60 phụ kiện và 20 màu lông, giá 10 đến 50 xu, chạm để mặc thử trước khi mua, đồ đã mua nằm trong Tủ đồ
-- Khi đang mở tab Thú cưng, mèo thỉnh thoảng lén vươn tay bắt trộm cá, bấm vào mèo để ngăn lại
+- Khi đang ở phòng khách, mèo thỉnh thoảng lén vươn tay bắt trộm cá, bấm vào mèo để ngăn lại
 - Bấm nút micro, mèo vểnh tai nghe rồi nhại lại bằng giọng cao
 
 **Khác**
+- Tìm tin nhắn có dấu hoặc không dấu, ghim tin quan trọng lên đầu cuộc trò chuyện
 - Tên hiển thị của hai người đổi được bất cứ lúc nào trong Cài đặt
 - Giao diện sáng, tối
 - Khoá ứng dụng bằng mã PIN, mở bằng vân tay hoặc khuôn mặt
