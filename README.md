@@ -39,7 +39,7 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 
 **Thú cưng**
 - Ngôi nhà nhiều phòng cho mèo, hai người cùng chăm: phòng khách có bể cá, nhà ăn, nhà vệ sinh, phòng ngủ, phòng game và sân vườn. Vuốt ngang hoặc chạm biểu tượng để đổi phòng, vòng quanh biểu tượng cho biết chỉ số của phòng đó
-- Mèo và căn phòng vẽ kiểu 2.5D có khối, bóng và chiều sâu, mèo nhìn theo ngón tay, phòng nghiêng theo máy
+- Căn phòng vẽ kiểu 2.5D có khối, bóng và chiều sâu, mèo nhìn theo ngón tay, phòng nghiêng theo máy
 - Hoàn thành một nhiệm vụ trong dự án được 2 xu, xong cả dự án được 20 xu
 - Điểm danh mỗi ngày và 4 nhiệm vụ hằng ngày để nhận xu
 - Mèo lên cấp theo điểm chăm sóc, mỗi cấp mở thêm tư thế, kiểu dáng hoặc phòng mới và tặng 10 xu
@@ -62,7 +62,8 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Chỉnh tốc độ đói, buồn chán, bẩn, hồi năng lượng của mèo và tốc độ đói, nước bẩn, lớn của cá, từ x0,25 đến x10, trong Cài đặt
 - Mỗi lần cho mèo ăn tốn 1 gói hạt, cứ 10 tin nhắn giữa hai người được thêm 1 gói, hoặc mua 1 gói với giá 3 xu
 - Mèo mắc vệ sinh theo thời gian, vào nhà vệ sinh để mèo ra khay cát, để lâu mèo sẽ bẩn nhanh hơn
-- Mèo đứng hai chân, mặc sẵn áo khoác, quần túi hộp, giày cổ cao và tai nghe
+- Mèo đứng hai chân, mặc sẵn áo khoác, quần túi hộp, giày cổ cao và tai nghe, có mười dáng vẽ riêng: đứng, vẫy tay, tạo dáng, giơ ngón cái, nhảy múa, trượt ván, nghe nhạc, chơi máy, ngáp ngủ, ăn mừng. Quần áo, mũ, tóc, kính và màu lông mặc được trên mọi dáng
+- Khi rảnh mèo tự đổi dáng theo từng phòng, bảng Tư thế có 12 dáng để diễn
 - Cửa hàng trang phục với 581 món: áo, quần váy, giày dép, mũ, kiểu tóc, kính mặt nạ, đồ đeo cổ, đồ cầm tay, màu mắt, màu lông, giá 10 đến 50 xu, chạm để mặc thử trước khi mua, đồ đã mua nằm trong Tủ đồ
 - Khi đang ở phòng khách, mèo thỉnh thoảng lén vươn tay bắt trộm cá, bấm vào mèo để ngăn lại
 - Bấm nút micro, mèo vểnh tai nghe rồi nhại lại bằng giọng cao

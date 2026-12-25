@@ -3,7 +3,8 @@ import { GitHubStore, DemoStore } from './store.js';
 import { BUILTIN, EMOJI_STICKERS, EMOJI_CATS, builtinUrl } from './stickers.js';
 import { idbGet, idbSet, idbClear } from './cache.js';
 import { ITEMS, ITEM, SHOP_CATS, FIXED, wearOf, applyOutfit, thumbSvg } from './wardrobe.js';
-import { ROOMS, ROOM, SCENE, CAT_BODY, HOME, HOME_ITEMS, HOME_CATS, HOME_OPT, ROOM_CATS, homeKey, homeOn, homeThumb, homePreview, mountDefs, drawRoom, setActor, lookScene } from './rooms.js';
+import { CAT_BODY, loadPose, loadPoses, poseReady } from './cat.js';
+import { ROOMS, ROOM, SCENE, HOME, HOME_ITEMS, HOME_CATS, HOME_OPT, ROOM_CATS, homeKey, homeOn, homeThumb, homePreview, mountDefs, drawRoom, setActor, lookScene } from './rooms.js';
 
 const APP = 'Duanma';
 const $ = (s, el = document) => el.querySelector(s);
@@ -72,7 +73,8 @@ const I = {
   play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/></svg>',
 };
 
-const CAT_HEAD = '<svg viewBox="0 0 64 64" class="tcat"><g stroke="#33272a" stroke-width="1.6" stroke-linejoin="round"><path d="M12 32Q4 16 6 5Q18 9 28 20zM52 32Q60 16 58 5Q46 9 36 20z" fill="#6b676c"/><path d="M13.5 25Q9.5 16 10.5 11Q17 14 22 20zM50.5 25Q54.5 16 53.5 11Q47 14 42 20z" fill="#c98a7e" stroke="none"/><path d="M11 32Q15 17 27 16L25 12L30 14.5L30 9L35 14L39 12L37.5 16Q50 18 53 32L54 38L59 40L55 43L58 47L52.5 47Q46 59 32 59Q18 59 11.5 47L6 47L9 43L5 40L10 38z" fill="#6b676c"/></g><path d="M29.5 23L32 21L34.5 23Q35.5 34 39 39Q49 40 48 48Q42 58 32 58Q22 58 16 48Q15 40 25 39Q28.5 34 29.5 23z" fill="#fbf8f3"/><path d="M15 26Q19 21.5 25 24M49 26Q45 21.5 39 24" fill="none" stroke="#fbf8f3" stroke-width="3.2" stroke-linecap="round"/><g stroke="#33272a" stroke-width="1.3"><ellipse cx="22" cy="34" rx="6" ry="6.8" fill="#f0a020"/><ellipse cx="42" cy="34" rx="6" ry="6.8" fill="#f0a020"/></g><ellipse cx="22.3" cy="34.3" rx="3.3" ry="4" fill="#1a1312"/><ellipse cx="41.7" cy="34.3" rx="3.3" ry="4" fill="#1a1312"/><circle cx="20.5" cy="31.7" r="1.7" fill="#fff"/><circle cx="40" cy="31.7" r="1.7" fill="#fff"/><path d="M28.8 41h6.400L32 44.5z" fill="#d9706c" stroke="#33272a" stroke-width=".9" stroke-linejoin="round"/><path d="M32 44.5q-1.5 5.5-8 3.5M32 44.5q1.5 5.5 8 3.5" fill="none" stroke="#33272a" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const HEAD_IMG = 'img/cat/head.webp';
+const CAT_HEAD = `<img src="${HEAD_IMG}" class="tcat" alt="">`;
 
 function toast(msg, ms = 2600) {
   const t = $('#toast');
@@ -2822,8 +2824,9 @@ function petLevel(d) {
   return Math.max(d.lvl || 1, l);
 }
 const UNLOCKS = [
-  [1, 'pose', 'jump', '🦘', 'Nhảy cẫng'], [2, 'pose', 'wave', '👋', 'Vẫy tay'], [3, 'form', 'chub', '🐻', 'Mũm mĩm'], [4, 'room', 'garden', '🌳', 'Sân vườn'],
-  [5, 'pose', 'roll', '🤸', 'Lộn vòng'], [6, 'form', 'fluff', '🦊', 'Đuôi bông'], [7, 'pose', 'dance', '💃', 'Nhảy múa'], [8, 'form', 'fold', '🐨', 'Tai cụp'],
+  [1, 'pose', 'jump', '🦘', 'Nhảy cẫng'], [1, 'pose', 'thumbs', '👍', 'Giơ ngón cái'], [1, 'pose', 'peace', '✌️', 'Tạo dáng ngầu'], [2, 'pose', 'wave', '👋', 'Vẫy tay'], [2, 'pose', 'music', '🎧', 'Nghe nhạc'],
+  [3, 'form', 'chub', '🐻', 'Mũm mĩm'], [3, 'pose', 'console', '🎮', 'Chơi máy'], [4, 'room', 'garden', '🌳', 'Sân vườn'], [4, 'pose', 'skate', '🛹', 'Trượt ván'],
+  [5, 'pose', 'roll', '🤸', 'Lộn vòng'], [5, 'pose', 'yawn', '🥱', 'Ngáp ngủ'], [6, 'form', 'fluff', '🦊', 'Đuôi bông'], [6, 'pose', 'cheer', '🎉', 'Ăn mừng'], [7, 'pose', 'dance', '💃', 'Nhảy múa'], [8, 'form', 'fold', '🐨', 'Tai cụp'],
   [9, 'pose', 'love', '💗', 'Làm duyên'], [10, 'form', 'slim', '🐆', 'Thon gọn'], [12, 'form', 'glow', '✨', 'Toả sáng'],
 ];
 const UNLOCK_KIND = { pose: 'Tư thế', form: 'Kiểu dáng', room: 'Phòng mới' };
@@ -2952,7 +2955,7 @@ function petPlace() {
   const need = $('#pet-need'), say = $('#pet-say'), svg = $('#pet-svg');
   if (!need || !svg) return;
   const away = svg.classList.contains('away');
-  const p = away ? { ...petPoint(115, 70), x: $('#pet-stage').clientWidth / 2, y: 120, w: $('#pet-stage').clientWidth } : petPoint(115, svg.classList.contains('has-hat') ? 26 : 40);
+  const p = away ? { ...petPoint(115, 70), x: $('#pet-stage').clientWidth / 2, y: 120, w: $('#pet-stage').clientWidth } : petPoint(115, svg.classList.contains('has-hat') ? 8 : 26);
   need.style.transform = `translate(${Math.round(Math.min(p.w - 100, p.x + 34))}px, ${Math.round(Math.max(6, p.y - 20))}px)`;
   const w = say.offsetWidth, h = say.offsetHeight;
   const left = Math.max(10, Math.min(p.w - w - 62, p.x - w / 2));
@@ -3058,6 +3061,41 @@ function petAnim(cls, ms) {
 }
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const POSE_NO = { jump: 10, thumbs: 4, peace: 3, wave: 2, music: 7, console: 8, skate: 6, roll: 10, yawn: 9, cheer: 10, dance: 5, love: 3 };
+const STANCE = [...['sleeping', 'stealing', 'snatch', 'busted', 'bathing', 'pottying', 'eating', 'petting'].map((k) => [k, 1]), ['catching', 10], ['chasing', 10], ['playing', 5], ...Object.entries(POSE_NO).map(([k, n]) => ['pose-' + k, n]), ...['talking', 'listening', 'sick'].map((k) => [k, 1])];
+function petStance() {
+  const svg = $('#pet-svg');
+  if (!svg) return;
+  const hit = STANCE.find(([k]) => svg.classList.contains(k));
+  let n = hit ? hit[1] : svg._act || 1;
+  if (!poseReady(n)) {
+    loadPose(n).then(petStance, () => {});
+    if (n !== 1) n = 1;
+  }
+  const from = svg._pose;
+  svg._pose = n;
+  if (applyOutfit(svg, petWear(petNow()), svg.classList.contains('bathing'))) lookScene(svg, look.x, look.y);
+  if (from && from !== n) {
+    const b = svg.querySelector('.p-sq');
+    if (b && b.animate) b.animate([{ transform: 'scale(1.05, .93)' }, { transform: 'scale(.985, 1.025)', offset: 0.55 }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+  }
+}
+const ACTS = { living: [2, 7, 3, 6], kitchen: [4, 3, 2], bath: [3, 4], bed: [9, 7, 9], game: [8, 6, 5], garden: [6, 2, 10] };
+function petAct(n, ms = 4200) {
+  const svg = $('#pet-svg');
+  if (!svg) return;
+  svg._act = n;
+  petStance();
+  clearTimeout(petAct.t);
+  petAct.t = setTimeout(() => { svg._act = 0; petStance(); }, ms);
+}
+setInterval(() => {
+  const svg = $('#pet-svg');
+  if (!svg || S.tab !== 'pet' || document.hidden || S.gameOn || S.locked || overlayOpen() || talk || stealing || catching) return;
+  if (STANCE.some(([k]) => svg.classList.contains(k)) || svg.classList.contains('sad') || svg.classList.contains('away')) return;
+  const c = petNow().cat;
+  if (Math.random() < 0.8) petAct(svg.classList.contains('has-hand') ? pick([4, 10]) : c.energy < 35 ? 9 : pick(ACTS[room] || [2]));
+}, 11000);
 const PET_LINES = {
   feed: ['Ngon quá meo! 😋', 'Măm măm măm…', 'Cảm ơn nha, đói nãy giờ', 'Hạt hôm nay thơm ghê'],
   pet: ['Rừ rừ… 💕', 'Thích quá meo~', 'Gãi chỗ cằm nữa đi', 'Rừ rừ rừ…'],
@@ -3137,7 +3175,7 @@ function petSfx(a) {
 
 function petPlay(a) {
   petSfx(a);
-  if (a === 'feed') { petAnim('eating', 2600); petFx('😋', 34, 40); }
+  if (a === 'feed') { petAnim('eating', 2600); petFx('😋', 34, 40); setTimeout(() => { if (!catching && !stealing && !petNow().cat.sleeping) petAct(4, 2000); }, 2650); }
   if (a === 'pet') { petAnim('petting', 1400); petFx('❤️', 32, 30, 3); }
   if (a === 'bath') { petAnim('bathing', 2800); petFx('🫧', 32, 40, 5); petFx('💧', 30, 60, 3); }
   if (a === 'play') { petAnim('playing', 2400); petFx('✨', 48, 66, 3); }
@@ -3372,7 +3410,7 @@ function openCatGame() {
   fit();
   window.addEventListener('resize', fit);
   const img = new Image();
-  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(CAT_HEAD.replace('class="tcat"', 'xmlns="http://www.w3.org/2000/svg" width="128" height="128"'));
+  img.src = HEAD_IMG;
   const GROUND = 64, R = 19;
   let state = 'ready', cat, pipes, score, coins, raf = 0, last = 0, tt = 0, overAt = 0, scroll = 0;
   const gapH = () => Math.max(150, Math.min(205, H * 0.26));
@@ -3464,6 +3502,7 @@ function openCatGame() {
     g.strokeText(`🪙 ${coins}`, 16, 34); g.fillText(`🪙 ${coins}`, 16, 34);
     if (state === 'ready') {
       g.textAlign = 'center'; g.font = '800 30px system-ui, sans-serif'; g.lineWidth = 6;
+      g.lineJoin = 'round';
       g.strokeText('Mèo bay', W / 2, H * 0.24); g.fillText('Mèo bay', W / 2, H * 0.24);
       g.font = '600 17px system-ui, sans-serif'; g.lineWidth = 4;
       g.strokeText('Chạm để bay, nhặt xu giữa các cột', W / 2, H * 0.24 + 34); g.fillText('Chạm để bay, nhặt xu giữa các cột', W / 2, H * 0.24 + 34);
@@ -3551,7 +3590,7 @@ function gameFrame(key, title) {
   fit();
   window.addEventListener('resize', fit);
   F.img = new Image();
-  F.img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(CAT_HEAD.replace('class="tcat"', 'xmlns="http://www.w3.org/2000/svg" width="128" height="128"'));
+  F.img.src = HEAD_IMG;
   F.pos = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   F.after = (s, fn) => F.later.push({ t: s, fn });
   F.loop = (fn) => {
@@ -4133,7 +4172,7 @@ function openPetShop() {
   if (tab !== 'own' && !SHOP_CATS.some((x) => x[0] === tab)) tab = 'top';
   let sel = null;
   openSheet(`<div class="shop">
-    <div class="shop-top"><div class="shop-prev"><svg viewBox="32 14 172 204" class="pet-svg shop-cat">${CAT_BODY}</svg></div>
+    <div class="shop-top"><div class="shop-prev"><svg viewBox="28 -10 174 226" class="pet-svg shop-cat">${CAT_BODY}</svg></div>
       <button class="icon-btn sh-close" aria-label="Đóng">${I.x}</button><div class="shop-info"><div class="seg shop-seg"><button class="on">Trang phục</button><button data-homeshop="1">Nội thất</button></div><div class="shop-coins" id="sh-coins"></div><div class="muted" id="sh-own"></div></div></div>
     <div class="shop-tabs" id="sh-tabs"></div>
     <div class="shop-grid" id="sh-grid"></div>
@@ -4333,24 +4372,32 @@ function petPose(id) {
   const c = petNow().cat;
   if (c.sleeping) return petSay('Zzz… để mình ngủ thêm chút');
   if (c.sick) return petSay('Mình đang ốm mà…');
-  const ms = { jump: 1500, wave: 2600, roll: 1600, dance: 3600, love: 2900 }[id];
+  const ms = { jump: 1500, wave: 2600, roll: 1600, dance: 3600, love: 2900 }[id] || 3400;
   petAnim('pose-' + id, ms);
   if (id === 'jump') { SFX.boing(0); SFX.boing(0.5); SFX.boing(1); }
   if (id === 'wave') { SFX.meow(0.1, 1.15); petSay('Chào nha 👋'); }
   if (id === 'roll') { SFX.boing(0.1); SFX.meow(1.2, 1.2); petFx('💫', 32, 34, 3); }
   if (id === 'dance') { SFX.chime([523, 659, 784, 659, 880, 784, 659, 523], 0.42, 0.09); petFx('🎵', 32, 24, 5); }
   if (id === 'love') { SFX.purr(); petFx('💗', 32, 26, 6); }
+  if (id === 'thumbs') { SFX.chime([659, 880], 0.14, 0.07); petSay('Tuyệt vời luôn 👍'); }
+  if (id === 'peace') { SFX.meow(0.1, 1.2); petFx('✨', 44, 24, 3); }
+  if (id === 'music') { SFX.chime([523, 659, 784, 988, 784, 659], 0.36, 0.07); petFx('🎵', 32, 20, 4); }
+  if (id === 'console') { SFX.boing(0.1); SFX.coin(); petSay('Sắp qua màn rồi 🎮'); }
+  if (id === 'skate') { SFX.boing(0.1); petSay('Đi trượt ván không 🛹'); }
+  if (id === 'yawn') { SFX.meow(0.2, 0.7); petSay('Oáp… buồn ngủ ghê'); }
+  if (id === 'cheer') { SFX.sparkle(); petFx('🎉', 32, 22, 6); }
 }
 
 function openPoses() {
   const d = petNow(), lv = petLevel(d);
-  openSheet(`<h3>Tư thế</h3><div class="decor">${UNLOCKS.filter((u) => u[1] === 'pose').map(([l, , id, e, n]) => `<button class="dec-item ${lv >= l ? '' : 'locked'}" data-pose="${id}"><span>${e}</span><b>${n}</b><small>${lv >= l ? 'Diễn' : `🔒 Cấp ${l}`}</small></button>`).join('')}</div>`, (sh, close) => {
+  openSheet(`<h3>Tư thế</h3><div class="decor poses">${UNLOCKS.filter((u) => u[1] === 'pose').map(([l, , id, e, n]) => `<button class="dec-item ${lv >= l ? '' : 'locked'}" data-act="${id}"><svg viewBox="34 14 162 202" class="pet-svg still">${CAT_BODY}</svg><b>${e} ${n}</b><small>${lv >= l ? 'Diễn' : `🔒 Cấp ${l}`}</small></button>`).join('')}</div>`, (sh, close) => {
+    $$('[data-act]', sh).forEach((b) => loadPose(POSE_NO[b.dataset.act]).then(() => { const v = b.firstElementChild; v._pose = POSE_NO[b.dataset.act]; applyOutfit(v, petWear(d)); applyForms(v, d); }, () => {}));
     sh.onclick = (e) => {
-      const b = e.target.closest('[data-pose]');
+      const b = e.target.closest('[data-act]');
       if (!b) return;
       if (b.classList.contains('locked')) return toast('Chăm mèo thêm để lên cấp nha');
       close();
-      setTimeout(() => petPose(b.dataset.pose), 150);
+      setTimeout(() => petPose(b.dataset.act), 150);
     };
   });
 }
@@ -4472,7 +4519,7 @@ const roomLevel = (d, id) => ({ living: d.fish.gone ? 0 : Math.min(d.fish.food, 
 
 function bindStage(st) {
   let sx = 0, sy = 0, down = false;
-  const aim = (e, ms) => { const p = petPoint(115, 90); lookTo((e.clientX - st.getBoundingClientRect().left - p.x) / (p.w * 0.45), (e.clientY - st.getBoundingClientRect().top - p.y) / (p.h * 0.45), ms); };
+  const aim = (e, ms) => { const p = petPoint(115, 68); lookTo((e.clientX - st.getBoundingClientRect().left - p.x) / (p.w * 0.45), (e.clientY - st.getBoundingClientRect().top - p.y) / (p.h * 0.45), ms); };
   st.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; down = true; tiltAsk(); aim(e, 2600); });
   st.addEventListener('pointermove', (e) => { if (down || e.pointerType === 'mouse') aim(e, 2600); });
   const up = (e) => {
@@ -4505,6 +4552,8 @@ function renderPet() {
       <div class="room-nav" id="room-nav"></div>
     </div>`;
     bindStage($('#pet-stage'));
+    new MutationObserver(petStance).observe($('#pet-svg'), { attributes: true, attributeFilter: ['class'] });
+    loadPoses();
     view.onclick = (e) => {
       if (Date.now() - swipeAt < 350) return;
       const rm = e.target.closest('[data-room]');
@@ -4526,7 +4575,7 @@ function renderPet() {
       if (e.target.closest('#p-cat')) { if (talk) return; return petAction('pet'); }
       if (e.target.closest('#p-tank') && petNow().fish.food <= 60) return petAction('fishfeed');
     };
-    setTimeout(() => { petPlace(); petSay(petGreet(petNow().cat)); if (!petNow().cat.sleeping) SFX.meow(0.1); }, 500);
+    setTimeout(() => { petPlace(); petSay(petGreet(petNow().cat)); const g = petNow().cat; if (!g.sleeping) SFX.meow(0.1); if (!g.sleeping && !g.sick && $('#pet-svg') && !$('#pet-svg').classList.contains('sad')) petAct(2, 2600); }, 500);
     petMusicStart();
   }
   const svg = $('#pet-svg');
@@ -4546,8 +4595,8 @@ function renderPet() {
   const sc = 0.55 + (f.size / PET_MAX_FISH) * 1.1;
   $('#p-fish').setAttribute('transform', `scale(${sc.toFixed(3)})`);
   $('#p-swim').style.setProperty('--sw', `${Math.round(42 - sc * 12)}px`);
-  applyOutfit(svg, petWear(d));
   applyForms(svg, d);
+  petStance();
   DECOR.forEach(([id]) => svg.classList.toggle('d-' + id, decorOn(d, id)));
   if (!look.raf) lookScene(svg, look.x, look.y);
   setHtml($('#pet-need'), petNeed(c));
@@ -4701,7 +4750,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 3.0</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 3.1</p>
   </div></div>`;
   const pr = $('#petrem');
   if (pr) pr.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) { LS.set('petRemind', +b.dataset.r); syncReminders(); renderSettings(); } };

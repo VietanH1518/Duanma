@@ -404,30 +404,6 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 @keyframes pyarn { 0% { transform: translate(178px, 196px); } 25% { transform: translate(196px, 170px) rotate(160deg); } 50% { transform: translate(170px, 196px) rotate(300deg); } 75% { transform: translate(188px, 182px) rotate(420deg); } 100% { transform: translate(178px, 196px) rotate(540deg); } }
 .p-yarnball { fill: #a78bfa; }
 .p-yarnline { fill: none; stroke: #7c5ce0; stroke-width: 1.6; }
-.p-fur { fill: var(--fur, #6b676c); }
-.p-belly { fill: var(--belly, #fbf8f3); }
-.p-earin { fill: var(--earin, #c98a7e); }
-.p-stripe { stroke: var(--stripe, #6b676c); stroke-width: 3; stroke-linecap: round; }
-.p-iris { fill: var(--iris, #f0a020); }
-.p-lids { fill: var(--fur, #6b676c); }
-.p-ink { fill: none; stroke: #33272a; stroke-width: 1.3; stroke-linecap: round; opacity: .8; }
-.p-brow { fill: none; stroke: var(--belly, #fbf8f3); stroke-width: 6; stroke-linecap: round; transform-box: fill-box; transform-origin: center; transition: transform .3s; }
-.p-line { fill: none; stroke: #33272a; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.p-nose { fill: #d9706c; }
-.p-whisker { fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; opacity: .85; }
-.p-blush { fill: #ff9f9f; opacity: 0; transition: opacity .3s; }
-.happy .p-blush, .petting .p-blush { opacity: .6; }
-.p-tailp { fill: none; stroke: var(--fur, #6b676c); stroke-width: 12.4; stroke-linecap: round; }
-.p-tail { animation: ptail 2.2s ease-in-out infinite; }
-@keyframes ptail { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(14deg); } }
-.p-blink { animation: pblink 5s infinite; }
-@keyframes pblink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
-.p-eyes-happy, .p-eyes-sleep, .p-mouth-sad, .p-mouth-joy, .p-bigheart, .p-dirt, .p-stink, .p-foam, .p-zzz { opacity: 0; transition: opacity .3s; }
-.petting .p-eyes-open, .sleeping .p-eyes-open, .eating .p-eyes-open { opacity: 0; }
-.petting .p-eyes-happy, .eating .p-eyes-happy { opacity: 1; }
-.sleeping .p-eyes-sleep, .sleeping .p-zzz { opacity: 1; }
-.sad .p-mouth-sad { opacity: 1; }
-.sad .p-mouth-ok { opacity: 0; }
 .dirty .p-dirt, .dirty .p-stink { opacity: 1; }
 .p-dirt { fill: #8d6e4f; }
 .p-stink { fill: none; stroke: #8aa36b; stroke-width: 2.4; stroke-linecap: round; }
@@ -439,13 +415,6 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 @keyframes pfoam { 0% { opacity: 0; } 15%, 80% { opacity: 1; } 100% { opacity: 0; } }
 .bathing #p-cat { animation: pshake .25s 6 alternate; }
 @keyframes pshake { from { transform: translateX(-2px); } to { transform: translateX(2px); } }
-.eating .p-head { animation: peat .5s 5 alternate ease-in-out; }
-@keyframes peat { to { transform: translate(-13px, 9px) rotate(-11deg); } }
-.petting .p-head { animation: ppet .35s 4 alternate; }
-@keyframes ppet { to { transform: rotate(4deg) translateY(2px); } }
-.playing .al-up { animation: pswat .3s 8 alternate; transform-origin: 90px 162px; }
-@keyframes pswat { to { transform: rotate(-22deg); } }
-.sleeping .p-tail { animation-duration: 6s; }
 .sleeping #p-cat { animation: pbreath 3s infinite ease-in-out; }
 @keyframes pbreath { 50% { transform: translateY(2px); } }
 .p-zzz text { font: 700 16px system-ui, sans-serif; fill: #5f3dc4; }
@@ -499,7 +468,6 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .plog:last-child { border-bottom: 0; }
 .plog small { color: var(--muted); flex: none; }
 @media (max-width: 360px) { .pet-stats { grid-template-columns: 1fr; } }
-.p-head, #p-cat { transform-box: fill-box; transform-origin: 50% 90%; }
 
 .pet-say { position: absolute; left: 0; top: 0; max-width: 62%; width: max-content; background: #fff; color: #2b2b2b; font-size: 14px; font-weight: 600; line-height: 1.3; padding: 8px 12px; border-radius: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.15); opacity: 0; transform: translateY(6px) scale(.9); transform-origin: var(--tail, 50%) 100%; transition: opacity .2s, transform .2s; pointer-events: none; z-index: 2; }
 .pet-say::after { content: ''; position: absolute; left: var(--tail, 50%); margin-left: -8px; bottom: -8px; border: 8px solid transparent; border-top-color: #fff; border-bottom: 0; }
@@ -576,6 +544,9 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .dec-item.on { box-shadow: inset 0 0 0 2px var(--accent); }
 .dec-item.on small { color: var(--accent); font-weight: 600; }
 .dec-item.locked span { filter: grayscale(1); opacity: .5; }
+.decor.poses { grid-template-columns: repeat(3, 1fr); max-height: 66dvh; overflow-y: auto; }
+.poses .dec-item > svg { width: 100%; height: 104px; margin-bottom: 4px; }
+.poses .dec-item.locked > svg { filter: grayscale(1); opacity: .45; }
 
 .pet-head { align-items: center; }
 .pet-head #pet-mood { flex: 1; text-align: right; }
@@ -589,43 +560,20 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .rate-row { display: grid; grid-template-columns: 1fr 120px 44px; align-items: center; gap: 10px; padding: 6px 0; font-size: 14px; }
 .rate-row input { width: 100%; accent-color: var(--accent); }
 .rate-row b { text-align: right; font-variant-numeric: tabular-nums; }
-.p-mouth-talk { fill: #7a2e2e; opacity: 0; }
-.talking .p-mouth-talk { opacity: 1; }
-.talking .p-mouth-ok, .talking .p-mouth-sad { opacity: 0; }
 .p-listen path { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; opacity: 0; }
 .listening .p-listen path { animation: plisten 1.6s infinite; }
 .hearing .p-listen path { animation-duration: .7s; }
 .listening .p-listen path:nth-child(2) { animation-delay: .2s; }
 .listening .p-listen path:nth-child(3) { animation-delay: .4s; }
 @keyframes plisten { 0% { opacity: 0; } 40% { opacity: .9; } 100% { opacity: 0; } }
-.listening .p-head { transform: rotate(-7deg); transition: transform .4s; }
-.talking .p-head { animation: ptalk .25s infinite alternate; }
-@keyframes ptalk { from { transform: rotate(-3deg); } to { transform: rotate(3deg) translateY(-1px); } }
 #p-arm { pointer-events: none; }
-.p-armp { fill: none; stroke: var(--belly, #fbf8f3); stroke-width: 11; stroke-linecap: round; stroke-dasharray: 100 120; stroke-dashoffset: 100; opacity: 0; }
-.p-claw { fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; opacity: 0; }
-.p-armo { stroke: #33272a; stroke-width: 14.5; }
-.p-arms { stroke: var(--sleeve, #6b676c); stroke-dasharray: 86 134; stroke-linecap: butt; }
 .stealing #p-arm, .snatch #p-arm { pointer-events: auto; }
-.stealing .p-armp { opacity: 1; animation: preach 5s ease-in-out forwards; }
-.stealing .p-claw { animation: pclaw 5s forwards; }
-@keyframes preach { 0% { stroke-dashoffset: 100; } 22% { stroke-dashoffset: 58; } 38% { stroke-dashoffset: 66; } 66% { stroke-dashoffset: 18; } 80% { stroke-dashoffset: 26; } 100% { stroke-dashoffset: 0; } }
-@keyframes pclaw { 0%, 92% { opacity: 0; } 100% { opacity: 1; } }
-.stealing .p-head { animation: psneak 5s ease-in-out forwards; }
-@keyframes psneak { 0% { transform: none; } 30%, 100% { transform: rotate(9deg) translateX(5px); } }
-.stealing .p-blink { animation: none; transform: scaleY(.5); }
-.stealing .p-tail { animation-duration: .5s; }
 .stealing .p-drop { animation: pshiver .16s infinite alternate; }
 @keyframes pshiver { from { transform: translateX(-2px); } to { transform: translateX(2px); } }
-.snatch .p-armp { opacity: 1; animation: pretract 1.2s ease-in forwards; }
-@keyframes pretract { 0%, 25% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 100; } }
 .snatch .p-swim { animation: pgone2 1.5s forwards; }
 @keyframes pgone2 { 0%, 20% { opacity: 1; } 35%, 100% { opacity: 0; } }
-.busted .p-armp { opacity: 1; animation: pretract2 .45s ease-in forwards; }
-@keyframes pretract2 { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 100; } }
 .busted #p-cat { animation: pjump .22s 2 alternate ease-out; }
 @keyframes pjump { to { transform: translateY(-12px); } }
-.busted .p-eyes-open { transform: scale(1.15); transform-box: fill-box; transform-origin: center; }
 
 .pact { position: relative; }
 .pact-n { position: absolute; top: 6px; right: 8px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 12px; font-style: normal; font-weight: 700; display: grid; place-items: center; }
@@ -668,16 +616,17 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .p-litbox { fill: #7aa7d9; }
 .p-sand2 { fill: #ecd9a8; }
 .p-grains circle { fill: #d9c08a; opacity: 0; }
+.p-litfront { opacity: 0; }
+.pottying .p-litfront { opacity: 1; }
 .pottying #p-cat { animation: ppotty 4.2s ease-in-out; }
 @keyframes ppotty {
   0% { transform: none; }
-  22% { transform: translate(126px, 12px) scale(.82); }
-  30%, 70% { transform: translate(126px, 18px) scale(.82, .76); }
-  78% { transform: translate(126px, 12px) scale(.82); }
-  100% { transform: none; }
+  12% { transform: translate(70px, -26px) scale(.9); }
+  22% { transform: translate(126px, 20px) scale(.8, .74); }
+  30%, 70% { transform: translate(126px, 21px) scale(.8, .77); }
+  80% { transform: translate(100px, -14px) scale(.86); }
+  92%, 100% { transform: none; }
 }
-.pottying .p-eyes-open { opacity: 0; }
-.pottying .p-eyes-sleep { opacity: 1; }
 .pottying .p-grains circle { animation: pgrain .5s 4 1.4s; }
 .pottying .p-grains circle:nth-child(2n) { animation-delay: 1.6s; }
 @keyframes pgrain { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
@@ -711,7 +660,6 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .shop { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .shop-top { display: flex; align-items: center; gap: 14px; }
 .shop-prev { width: 132px; height: 150px; flex: none; border-radius: 18px; background: linear-gradient(#fdf3e1, #f2e2c4); display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
-.shop-prev svg { width: 128px; height: 152px; }
 .shop-info h3 { margin: 0 0 6px !important; }
 .shop-coins { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
 .shop-rooms { display: flex; gap: 6px; padding-top: 12px; flex: none; }
@@ -733,7 +681,6 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .shop-thumb { display: block; width: 100%; height: 100%; }
 .shop-thumb, .shop-thumb * { animation: none !important; transition: none !important; }
 .shop-item { content-visibility: auto; contain-intrinsic-height: auto 146px; }
-.shop-cat .p-breath, .shop-cat .p-ears, .home-prev .p-ears { animation: none; }
 .shop-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); min-height: 64px; }
 .sb-name { display: flex; flex-direction: column; min-width: 0; }
 .sb-name b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -785,34 +732,10 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .p-lid { fill: #5d7a93; }
 .p-weedm { stroke: #2f9e5f; transform-box: fill-box; transform-origin: 50% 100%; animation: pweed 4s infinite ease-in-out alternate; }
 @keyframes pweed { from { transform: skewX(-4deg); } to { transform: skewX(5deg); } }
-.p-breath { transform-box: fill-box; transform-origin: 50% 100%; animation: pbreathe 3.2s infinite ease-in-out; }
-@keyframes pbreathe { 50% { transform: scale(1.012, 1.018); } }
-.p-tailh { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; opacity: .26; }
-.p-tail { animation-name: ptail3; animation-duration: 3s; }
-@keyframes ptail3 { 0%, 100% { transform: rotate(-3deg) skewX(0); } 30% { transform: rotate(15deg) skewX(-6deg); } 62% { transform: rotate(4deg) skewX(5deg); } }
-.p-stripe2 { stroke-width: 2.4; }
-.p-ears { transform-box: fill-box; transform-origin: 50% 100%; animation: pear 7s infinite; }
-@keyframes pear { 0%, 90%, 100% { transform: none; } 93% { transform: rotate(2.4deg); } 96% { transform: rotate(-1.6deg); } }
-.p-earfold, .p-aura, .p-tailf, .p-tailfo, .p-thermo { opacity: 0; }
-.p-tailfo { stroke: #33272a; stroke-width: 27; }
-.p-tailf { fill: none; stroke: var(--fur, #6b676c); stroke-width: 24; stroke-linecap: round; }
-.form-fluff :is(.p-tailf, .p-tailfo) { opacity: 1; }
-.form-fluff .p-tailh { stroke-width: 9; opacity: .3; }
-.form-fold .p-ears { opacity: 0; }
-.form-fold .p-earfold { opacity: 1; }
-.p-body { transform-origin: 115px 276px; transition: transform .4s; }
-.form-chub .p-body { transform: scale(1.16, 1); }
-.form-slim .p-body { transform: scale(.88, 1.01); }
 .form-glow .p-aura { opacity: .8; animation: paura 2.8s infinite ease-in-out; }
-.p-aura { transform-box: fill-box; transform-origin: center; }
 @keyframes paura { 50% { opacity: .45; transform: scale(1.06); } }
-.p-ill { fill: #8bbf5a; opacity: 0; transition: opacity .5s; }
-.sick .p-ill { opacity: .34; }
-.sick .p-thermo { opacity: 1; }
-.sick .p-mouth-ok { opacity: 0; }
-.sick .p-mouth-sad { opacity: 1; }
-.sick .p-blink { animation: none; transform: scaleY(.55); }
-.sick .p-tail { animation-duration: 8s; }
+.p-ill { fill: #8bbf5a; opacity: .34; display: none; }
+.sick .p-ill { display: inline; }
 .p-tubfront { opacity: 0; transition: opacity .2s; pointer-events: none; }
 .bathing .p-tubfront { opacity: 1; }
 .bathing .r-tub { opacity: 0; }
@@ -820,23 +743,7 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .sleeping .p-zzz { display: none; }
 .sleeping.in-bed .p-zzz { display: inline; }
 .sleeping.in-bed .p-castshadow { opacity: 0; }
-.sleeping.in-bed .p-head { transform: rotate(-5deg) translateY(4px); }
 .sleeping .p-breath { animation-duration: 4.6s; }
-.pose-jump #p-cat { animation: pojump .5s 3 ease-in-out; }
-@keyframes pojump { 0%, 100% { transform: scale(1.04, .95); } 50% { transform: translateY(-34px) scale(.97, 1.05); } }
-.pose-wave .al-up { transform-origin: 90px 162px; animation: powave .32s 8 alternate ease-in-out; }
-@keyframes powave { from { transform: rotate(14deg); } to { transform: rotate(-12deg); } }
-.pose-roll #p-cat { transform-origin: 50% 60%; animation: poroll 1.6s ease-in-out; }
-@keyframes poroll { 0% { transform: none; } 50% { transform: translateY(-16px) rotate(200deg); } 100% { transform: rotate(360deg); } }
-.pose-dance #p-cat { animation: podance .5s 7 alternate ease-in-out; }
-@keyframes podance { from { transform: translateX(-12px) rotate(-7deg); } to { transform: translateX(12px) rotate(7deg) translateY(-5px); } }
-.pose-love .p-head { animation: polove .7s 4 alternate ease-in-out; }
-@keyframes polove { from { transform: rotate(-9deg); } to { transform: rotate(9deg) scale(1.03); } }
-.pose-love .p-eyes-open, .pose-dance .p-eyes-open, .chasing .p-eyes-happy { opacity: 0; }
-.pose-love .p-eyes-happy, .pose-dance .p-eyes-happy { opacity: 1; }
-.pose-love .p-blush { opacity: .8; }
-.chasing #p-cat { animation: pochase 2.4s ease-in-out; }
-@keyframes pochase { 0%, 100% { transform: none; } 25% { transform: translate(-26px, -34px) rotate(-10deg); } 50% { transform: translate(10px, 0); } 75% { transform: translate(28px, -40px) rotate(12deg); } }
 @media (prefers-reduced-motion: reduce) { .r-cloud, .r-bug, .r-wing, .r-neont { animation: none; } }
 
 .p-tubc { fill: var(--tub, #fff); }
@@ -845,28 +752,117 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .r-pend { animation: rpend 2s infinite ease-in-out alternate; transform-origin: 0 0; }
 @keyframes rpend { from { transform: rotate(9deg); } to { transform: rotate(-9deg); } }
 .r-swing { animation: rpend 3s infinite ease-in-out alternate; transform-origin: 0 -102px; }
-.al, .ar { display: none; }
-.al-hip, .ar-peace { display: inline; }
-.has-hand .ar-peace { display: none; }
-.has-hand .ar-hold { display: inline; }
-:is(.sleeping, .sick, .sad, .bathing, .pottying, .catching, .eating, .busted) :is(.al, .ar) { display: none; }
-:is(.sleeping, .sick, .sad, .bathing, .pottying, .catching, .eating, .busted) :is(.al-down, .ar-down) { display: inline; }
-:is(.stealing, .snatch) .ar { display: none; }
-:is(.playing, .pose-wave, .pose-dance, .chasing, .pose-jump) .al { display: none; }
-:is(.playing, .pose-wave, .pose-dance, .chasing, .pose-jump) .al-up { display: inline; }
-.pose-love :is(.al, .ar) { display: none; }
-.pose-love :is(.al-heart, .ar-heart) { display: inline; }
-.pose-love .p-bigheart { opacity: 1; animation: pobeat .5s infinite alternate; transform-origin: 115px 182px; }
+
+#p-cat { transform-origin: 115px 205px; }
+.p-breath { transform-origin: 115px 211px; animation: pbreathe 3.2s infinite ease-in-out; }
+@keyframes pbreathe { 50% { transform: scale(1.01, 1.016); } }
+.p-fig, .p-sq { transform-origin: 115px 211px; }
+.p-fig { transition: opacity .18s; }
+.p-fig.wait { opacity: 0; }
+.fig.fresh { opacity: .01; }
+.p-stripe { fill: none; stroke: var(--stripe, transparent); stroke-width: 3; stroke-linecap: round; }
+.p-tail { animation: ptail 3.4s infinite ease-in-out; }
+@keyframes ptail { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(7deg); } }
+.p-ears { animation: pear 7s infinite; }
+@keyframes pear { 0%, 90%, 100% { transform: none; } 93% { transform: rotate(1.6deg); } 96% { transform: rotate(-1.2deg); } }
+.p-blink { animation: pblink 5s infinite; }
+@keyframes pblink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.08); } }
+.p-lid { opacity: 0; animation: plid 4.4s infinite; }
+@keyframes plid { 0%, 94%, 98%, 100% { opacity: 0; } 94.6%, 97.4% { opacity: 1; } }
+.p-browl, .p-browr { transform-box: fill-box; transform-origin: center; transition: transform .3s; }
+.p-blush { fill: #ff8d8d; opacity: 0; transition: opacity .3s; }
+.happy .p-blush { opacity: .28; }
+:is(.petting, .pose-love) .p-blush { opacity: .5; }
+.p-mouth-talk { fill: #73292f; stroke: #231a1d; stroke-width: 1; }
+.p-stink, .p-dirt, .p-foam, .p-zzz { opacity: 0; transition: opacity .3s; }
+.sleeping .p-zzz { opacity: 1; }
+.p-aura { transform-origin: 115px 118px; }
+.p-eyes-happy, .p-eyes-sleep, .p-mouth-joy, .p-mouth-sad, .p-mouth-talk, .p-thermo, .p-bigheart, .p-earfold, .p-tail2, .p-aura, .p-listen { display: none; }
+.form-fluff .p-tail1, .form-fold .p-ears { display: none; }
+.form-fluff .p-tail2, .form-fold .p-earfold, .form-glow .p-aura, .listening .p-listen, .sick .p-thermo { display: inline; }
+.p-body { transition: transform .4s; }
+.form-fluff .p-tail2 { transform: scale(1.32); }
+.form-chub .p-body { transform: scale(1.12, 1); }
+.form-slim .p-body { transform: scale(.9, 1.01); }
+:is(.sad, .sick, .busted) .p-mouth-ok, :is(.petting, .eating) :is(.p-eyes-open, .p-mouth-ok, .p-mouth-sad), :is(.sleeping, .pottying) .p-eyes-open { display: none; }
+:is(.sad, .sick, .busted) .p-mouth-sad, :is(.petting, .eating) :is(.p-eyes-happy, .p-mouth-joy), :is(.sleeping, .pottying) .p-eyes-sleep { display: inline; }
+.pet-svg.talking :is(.p-mouth-ok, .p-mouth-sad, .p-mouth-joy) { display: none; }
+.pet-svg.talking .p-mouth-talk { display: inline; }
+:is(.sad, .sick) .p-browl { transform: rotate(-14deg) translateY(4px); }
+:is(.sad, .sick) .p-browr { transform: rotate(14deg) translateY(4px); }
+.stealing .p-browl { transform: rotate(10deg) translateY(9px); }
+.stealing .p-browr { transform: rotate(-10deg) translateY(9px); }
+.busted :is(.p-browl, .p-browr) { transform: translateY(-14px); }
+:is(.stealing, .sick) .p-blink { animation: none; transform: scaleY(.62); }
+.busted .p-blink { animation: none; transform: scale(1.12); }
+.sick .p-tail, .sleeping .p-tail { animation-duration: 8s; }
+.stealing .p-tail { animation-duration: .6s; }
+.eating .p-head { animation: peat .5s 5 alternate ease-in-out; }
+@keyframes peat { to { transform: translate(-40px, 34px) rotate(-12deg); } }
+.petting .p-head { animation: ppet .35s 4 alternate ease-in-out; }
+@keyframes ppet { from { transform: rotate(-2deg); } to { transform: rotate(4deg) translateY(9px); } }
+.listening .p-head { transform: rotate(-7deg); transition: transform .4s; }
+.talking .p-head { animation: ptalk .25s infinite alternate; }
+@keyframes ptalk { from { transform: rotate(-3deg); } to { transform: rotate(3deg) translateY(-4px); } }
+.stealing .p-head { animation: psneak 5s ease-in-out forwards; }
+@keyframes psneak { 0% { transform: none; } 30%, 100% { transform: rotate(6deg) translateX(20px); } }
+[data-pose="2"] .p-hl { animation: phand .34s infinite alternate ease-in-out; }
+@keyframes phand { from { transform: rotate(-12deg); } to { transform: rotate(15deg); } }
+[data-pose="3"] .p-hr { animation: phand2 .6s infinite alternate ease-in-out; }
+:is([data-pose="4"], [data-pose="5"], [data-pose="10"]) :is(.p-hl, .p-hr) { animation: phand2 .42s infinite alternate ease-in-out; }
+@keyframes phand2 { from { transform: rotate(-5deg); } to { transform: rotate(6deg); } }
+:is([data-pose="2"], [data-pose="3"], [data-pose="5"], [data-pose="10"]) .p-head { animation: pnod .9s infinite alternate ease-in-out; }
+[data-pose="6"] .p-head { animation: pnod 1.5s infinite alternate ease-in-out; }
+@keyframes pnod { from { transform: rotate(-2.4deg); } to { transform: rotate(2.6deg); } }
+[data-pose="4"] .p-fig { animation: pbounce .5s infinite alternate ease-in-out; }
+@keyframes pbounce { from { transform: scale(1.012, .985); } to { transform: translateY(-3px); } }
+[data-pose="5"] .p-fig { animation: psway .42s infinite alternate ease-in-out; }
+@keyframes psway { from { transform: translateX(-5px) rotate(-5deg); } to { transform: translate(5px, -5px) rotate(5deg); } }
+[data-pose="7"] .p-head { animation: pbob .46s infinite alternate ease-in-out; }
+@keyframes pbob { from { transform: rotate(-4deg); } to { transform: rotate(4deg) translateY(5px); } }
+[data-pose="8"] :is(.p-hl, .p-hr) { animation: ptap .15s infinite alternate; }
+[data-pose="8"] .p-hr { animation-duration: .21s; }
+@keyframes ptap { from { transform: none; } to { transform: rotate(3deg) translateY(3px); } }
+[data-pose="8"] .p-head { animation: pnod 1.2s infinite alternate ease-in-out; }
+[data-pose="9"] .p-head { animation: pyawn 1.9s infinite alternate ease-in-out; }
+@keyframes pyawn { from { transform: rotate(3deg); } to { transform: rotate(-4deg) translateY(-7px); } }
+[data-pose="10"] .p-fig { animation: phop .4s infinite alternate cubic-bezier(.2, .7, .4, 1); }
+@keyframes phop { from { transform: scale(1.03, .96); } to { transform: translateY(-18px) scale(.985, 1.02); } }
+:is(.pose-jump, .pose-roll, .chasing, .catching) .p-fig { animation: none; }
+.pose-jump #p-cat { animation: pojump .5s 3 ease-in-out; }
+@keyframes pojump { 0%, 100% { transform: scale(1.04, .95); } 50% { transform: translateY(-34px) scale(.97, 1.05); } }
+.pose-roll #p-cat { transform-origin: 115px 130px; animation: poroll 1.6s ease-in-out; }
+@keyframes poroll { 0% { transform: none; } 50% { transform: translateY(-16px) rotate(200deg); } 100% { transform: rotate(360deg); } }
+.chasing #p-cat { animation: pochase 2.4s ease-in-out; }
+@keyframes pochase { 0%, 100% { transform: none; } 25% { transform: translate(-26px, -34px) rotate(-10deg); } 50% { transform: translate(10px, 0); } 75% { transform: translate(28px, -40px) rotate(12deg); } }
+.pose-love .p-bigheart { display: inline; animation: pobeat .5s infinite alternate; transform-origin: 115px 188px; }
 @keyframes pobeat { to { transform: scale(1.18); } }
-:is(.pose-dance, .pose-jump, .pose-wave, .playing, .chasing, .petting) .p-mouth-joy { opacity: 1; }
-:is(.pose-dance, .pose-jump, .pose-wave, .playing, .chasing, .petting) :is(.p-mouth-ok, .p-mouth-sad) { opacity: 0; }
-.talking .p-mouth-joy { opacity: 0; }
-:is(.sad, .sick) .p-browl { transform: rotate(-16deg); }
-:is(.sad, .sick) .p-browr { transform: rotate(16deg); }
-.bathing :is(.of-top, .of-bottom, .of-shoes, .of-neck, .of-sl, .of-back) { display: none; }
-.sleeping.in-bed :is(.p-low, .of-hand, .of-back, .arm-l, .arm-r) { display: none; }
-.sleeping.in-bed .p-body { transform: translateY(-16px); }
-.sleeping :is(.of-hat, .of-acc) { opacity: 0; }
+.p-armp { fill: none; stroke: var(--sleeve, #786e6c); stroke-width: 13; stroke-linecap: round; stroke-dasharray: 100 120; stroke-dashoffset: 100; opacity: 0; }
+.p-armo { stroke: #231a1d; stroke-width: 15.6; }
+.p-armh { stroke: #fff; stroke-width: 4; transform: translateY(-2.6px); }
+.p-armc { stroke: var(--cuff, #786e6c); }
+.p-paw { opacity: 0; }
+.p-loot { display: none; }
+.stealing .p-armp { opacity: 1; animation: preach 5s ease-in-out forwards; }
+.stealing .p-armh, .snatch .p-armh, .busted .p-armh { opacity: .22; }
+.stealing .p-paw { opacity: 1; animation: ppaw 5s ease-in-out forwards; }
+@keyframes preach { 0% { stroke-dashoffset: 100; } 22% { stroke-dashoffset: 58; } 38% { stroke-dashoffset: 66; } 66% { stroke-dashoffset: 18; } 80% { stroke-dashoffset: 26; } 100% { stroke-dashoffset: 0; } }
+@keyframes ppaw { 0% { transform: translate(134px, 112px) rotate(24deg); } 22% { transform: translate(172.1px, 119.5px) rotate(-1deg); } 38% { transform: translate(164.6px, 119.4px) rotate(3deg); } 66% { transform: translate(208.6px, 112.6px) rotate(-20deg); } 80% { transform: translate(201.5px, 114.9px) rotate(-16deg); } 100% { transform: translate(224px, 106px) rotate(-26deg); } }
+.snatch .p-armp { opacity: 1; animation: pretract 1.2s ease-in forwards; }
+.snatch .p-paw { opacity: 1; animation: ppawb 1.2s ease-in forwards; }
+.snatch .p-loot { display: inline; }
+@keyframes pretract { 0%, 25% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 100; } }
+@keyframes ppawb { 0%, 25% { transform: translate(224px, 106px) rotate(-26deg); } 100% { transform: translate(134px, 112px) rotate(10deg); } }
+.busted .p-armp { opacity: 1; animation: pretract2 .45s ease-in forwards; }
+.busted .p-paw { opacity: 1; animation: ppawc .45s ease-in forwards; }
+@keyframes pretract2 { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 100; } }
+@keyframes ppawc { from { transform: translate(197.9px, 115.9px) rotate(-15deg); } to { transform: translate(134px, 112px) rotate(10deg); } }
+:is(.stealing, .snatch) :is(.arm-r, .p-bar) { display: none; }
+.sleeping.in-bed .p-body, .sleeping :is(.of-hat, .of-acc) { display: none; }
+.sleeping.in-bed .p-head { transform: translate(0, 196px) rotate(-7deg); }
+.shop-prev > svg { width: 128px; height: 152px; }
+.shop-prev.home-prev > svg { width: 132px; height: 154px; }
+.shop-cat .p-breath, .home-prev :is(.p-breath, .p-tail, .p-ears), .still * { animation: none; }
 
 .pet-panel { flex: none; background: var(--surface); padding: 10px 12px 6px; border-radius: 20px 20px 0 0; margin-top: -16px; position: relative; z-index: 4; box-shadow: 0 -4px 18px rgba(20, 20, 50, .12); }
 .room-stats { display: flex; flex-direction: column; min-height: 18px; margin-bottom: 4px; }
@@ -911,10 +907,7 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 #pet-name { font-size: 17px; font-weight: 700; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #pet-mood { text-align: left; }
 .coin-pill { flex: none; background: #fff3d1; color: #7a4b00; border-radius: 99px; padding: 8px 14px; font-size: 15px; }
-.shop-seg { margin-bottom: 8px; margin-right: 40px; }
 .shop-prev.home-prev { padding: 0; }
-.shop-prev.home-prev svg { width: 132px; height: 154px; }
-.home-prev .p-breath, .home-prev .p-tail { animation: none; }
 .q-head { display: flex; align-items: center; justify-content: space-between; }
 .q-head h3 { margin: 0 !important; }
 .q-t { margin: 18px 0 6px !important; }
@@ -964,7 +957,8 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .mem span { font-size: 13px; font-weight: 600; margin-top: 4px; }
 .mem small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-height: 640px) { .pet-panel .pact { padding: 6px 4px; } .pet-panel .pact span { font-size: 22px; } .rnav { width: 42px; height: 42px; } .rnav span { width: 34px; height: 34px; font-size: 18px; } }
-.shop-seg button { font-size: 13px; white-space: nowrap; }
-.shop-seg { margin-right: 44px; }
+.shop-info { flex: 1; min-width: 0; align-self: flex-end; }
+.shop-seg { margin-bottom: 8px; }
+.shop-seg button { height: 34px; font-size: 13px; white-space: nowrap; }
 .p-castshadow { transition: opacity .3s; }
 .pottying .p-castshadow, .catching .p-castshadow, .bathing .p-castshadow { opacity: 0; }

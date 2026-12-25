@@ -1,4 +1,4 @@
-import { CAT_BODY, CAT_DEFS } from './cat.js';
+import { CAT_BODY, CAT_DEFS, stealHand } from './cat.js';
 import { shade, rr, lit, el, ball, pa, ln, shadow, box, star, heart, paw, leaf } from './art.js';
 import { DECOR_ITEMS, sofaArt, tableArt, fridgeArt, tubArt, arcadeArt, rugArt, pictureArt, lampArt, plantArt, gardenArt, fenceArt } from './decor.js';
 
@@ -16,7 +16,6 @@ const DEFS = `
   <linearGradient id="g-beam" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff8d6" stop-opacity=".55"/><stop offset="1" stop-color="#fff8d6" stop-opacity="0"/></linearGradient>
   <linearGradient id="g-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset=".3" stop-color="#fff" stop-opacity=".06"/><stop offset=".55" stop-color="#fff" stop-opacity=".22"/><stop offset=".7" stop-color="#fff" stop-opacity="0"/></linearGradient>
   <linearGradient id="g-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".3" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#003a6b" stop-opacity=".4"/></linearGradient>
-  <radialGradient id="g-iris" cx=".5" cy=".85" r=".75"><stop offset="0" stop-color="#b9742a"/><stop offset=".45" stop-color="#5a3413"/><stop offset="1" stop-color="#1c1210"/></radialGradient>
   <radialGradient id="g-glow"><stop offset="0" stop-color="#ffe08a" stop-opacity=".95"/><stop offset=".6" stop-color="#ffd24d" stop-opacity=".35"/><stop offset="1" stop-color="#ffd24d" stop-opacity="0"/></radialGradient>
   <linearGradient id="g-skyd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc7ff"/><stop offset="1" stop-color="#e4f6ff"/></linearGradient>
   <linearGradient id="g-skyn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f1b45"/><stop offset="1" stop-color="#4a5794"/></linearGradient>
@@ -190,6 +189,7 @@ function bedHead(it) {
 }
 const bedBack = (it) => shadow(180, 388, 150, 20) + bedHead(it) + pa('M66 300H294L312 350H48z', '#fff8ee') + pa('M66 300H294L312 350H48z', 'url(#g-top)') + lit(48, 350, 264, 30, 6, shade(it.c, -8)) + rr(58, 380, 14, 12, 3, shade(it.c, -40)) + rr(288, 380, 14, 12, 3, shade(it.c, -40))
   + [[86, 0], [198, 0]].map(([x]) => rr(x, 280, 76, 34, 16, '#fff') + rr(x, 280, 76, 34, 16, 'url(#g-soft)')).join('');
+const mitt = (x, y, r) => `<g transform="translate(${x} ${y}) rotate(${r})"><path d="M-12 8C-15-3-9-11 0-11C9-11 15-3 12 8C7 13-7 13-12 8z" fill="var(--belly)"/><path d="M-12 8C-15-3-9-11 0-11C9-11 15-3 12 8C7 13-7 13-12 8z" fill="url(#g-cloth)" stroke="#33272a" stroke-width="1.5"/><path d="M-4.5 11.5q-1-4 0-7M4.5 11.5q1-4 0-7" fill="none" stroke="#33272a" stroke-width="1.3" stroke-linecap="round"/></g>`;
 const blanket = (it) => { const d = 'M56 322Q112 306 180 312T304 322L320 372Q306 380 290 374T256 376T220 374T182 377T146 374T110 376T74 374T40 372z'; const p = `bl${++seq}`; return `<g class="r-blanket"><pattern id="${p}" width="34" height="30" patternUnits="userSpaceOnUse">${it.p === 'heart' ? heart(10, 12, 4, '#fff') : it.p === 'moon' || it.p === 'cloud' ? star(10, 12, 5, '#fff') : it.p === 'cat' ? paw(12, 13, 7, '#fff') : el(9, 9, 3, 3, '#fff') + el(26, 23, 3, 3, '#fff')}</pattern>${pa(d, it.c2)}${pa(d, `url(#${p})`, 'opacity=".5"')}${pa(d, 'url(#g-top)')}${pa('M56 322Q112 306 180 312T304 322l5 14Q240 322 180 326T51 336z', shade(it.c2, 45))}</g>`; };
 
 const ROOM_ART = {
@@ -221,7 +221,7 @@ const ROOM_ART = {
       + `<g transform="translate(94 92)">${el(0, 0, 38, 38, 'url(#g-glow)', 'class="r-lampglow"')}${pa('M10-26a27 27 0 1 0 14 40a22 22 0 0 1-14-40z', '#ffe28a')}${pa('M10-26a27 27 0 1 0 14 40a22 22 0 0 1-14-40z', 'url(#g-soft)')}${star(22, -14, 7, '#fff3b0')}</g>`
       + ln('M44 28q34 26 68 4t68 4t68-4t74 0', '#fff', 1.4) + [[62, 38], [92, 40], [122, 32], [152, 38], [182, 36], [212, 32], [242, 38], [272, 38], [302, 32]].map(([x, y], i) => star(x, y, 5, ['#ffd166', '#ff9fb8', '#9fe0ff'][i % 3])).join(''),
     mid: bedBack(homeOn(h, 'bed')),
-    front: `<g class="r-sleeponly">${blanket(homeOn(h, 'bed'))}</g>`,
+    front: `<g class="r-sleeponly">${blanket(homeOn(h, 'bed'))}${mitt(150, 317, -8)}${mitt(210, 319, 8)}</g>`,
   }),
   game: (h) => ({
     back: rr(52, 50, 112, 48, 14, 'rgba(20,16,60,.55)', 'stroke="#ff7ac6" stroke-width="3" class="r-neon"') + `<text x="108" y="84" text-anchor="middle" class="r-neont">PLAY</text>`
@@ -301,8 +301,9 @@ export const SCENE = `
     <g id="p-litter" class="only-bath"><ellipse cx="241" cy="240" rx="50" ry="9" fill="url(#g-shadow)"/><path d="M200 218l6-9h70l6 9z" fill="#e8d5a4"/><rect x="198" y="216" width="86" height="8" rx="4" class="p-litrim"/><path d="M203 222h76l-6 18h-64z" class="p-litbox"/><path d="M203 222h76l-6 18h-64z" fill="url(#g-top)"/><path d="M206 217q37-7 70 0" class="p-sand2"/><g class="p-grains"><circle cx="226" cy="212" r="1.6"/><circle cx="234" cy="208" r="1.4"/><circle cx="246" cy="210" r="1.6"/><circle cx="256" cy="207" r="1.3"/></g></g>
     <g class="p-yarn" transform="translate(178 196)"><circle r="11" class="p-yarnball"/><path d="M-8-4q8 4 16-4M-9 3q9 4 18-2M-4-9q2 10 8 18" class="p-yarnline"/><circle r="11" fill="url(#g-ball)"/></g>
     <ellipse cx="117" cy="211" rx="58" ry="9" fill="url(#g-shadow)" class="p-castshadow"/>
-    <g id="p-arm">${['p-armo', 'p-armh', 'p-arms'].map((k) => `<path d="M133 126C160 118 192 122 226 106" pathLength="100" class="p-armp ${k}"/>`).join('')}<g class="p-claw"><path d="M224 100l6-5M228 104l7-3M228 109l7 0" /></g></g>
+    <g id="p-arm">${['p-armo', 'p-armb', 'p-armh'].map((k) => `<path d="M134 112C156 122 188 124 224 106" pathLength="100" class="p-armp ${k}"/>`).join('')}<g class="p-paw">${stealHand()}<g class="p-loot" transform="translate(19 -2) rotate(70)"><path d="M-9 0C-4-7 5-6 9-1L15-5L14 1L15 7L9 2C4 7-5 6-9 0z" fill="#ff8c42" stroke="#33272a" stroke-width="1.2"/><circle cx="-3.5" cy="-1.4" r="1.3" fill="#1d1d1f"/></g></g></g>
     <g id="p-cat">${CAT_BODY}</g>
+    <g class="p-litfront only-bath"><rect x="198" y="216" width="86" height="8" rx="4" class="p-litrim"/><path d="M203 222h76l-6 18h-64z" class="p-litbox"/><path d="M203 222h76l-6 18h-64z" fill="url(#g-top)"/></g>
     <g id="p-table" class="only-kitchen"></g><g id="p-bowl" class="only-kitchen"><g transform="translate(-6 -45)"><ellipse cx="44" cy="217" rx="28" ry="7" fill="url(#g-shadow)"/><path d="M20 203h48l-6 14h-36z" class="p-bowlc"/><path d="M20 203h48l-6 14h-36z" fill="url(#g-cyl)"/><ellipse cx="44" cy="203" rx="24" ry="5" class="p-bowlin"/><g class="p-kibble"><circle cx="35" cy="201" r="3.4"/><circle cx="43" cy="199" r="3.6"/><circle cx="51" cy="201" r="3.4"/><circle cx="42" cy="203" r="3.4"/></g><ellipse cx="44" cy="203" rx="24" ry="5" fill="none" stroke="#ff8a8d" stroke-width="1.6"/></g></g>
     <g class="p-tubfront only-bath"><path d="M50 172q6 48 32 48h66q26 0 32-48q-65 16-130 0z" class="p-tubc"/><path d="M50 172q6 48 32 48h66q26 0 32-48q-65 16-130 0z" fill="url(#g-ball)" opacity=".6"/>${[[62, 170, 9], [78, 175, 11], [97, 178, 10], [116, 178, 12], [136, 177, 10], [154, 174, 11], [170, 169, 8]].map(([a, b, r]) => `<circle cx="${a}" cy="${b}" r="${r}" fill="#fff"/><circle cx="${a}" cy="${b}" r="${r}" fill="url(#g-ball)" opacity=".5"/>`).join('')}</g>
   </g>
@@ -333,9 +334,10 @@ export function drawRoom(svg, id, home) {
 
 export function lookScene(svg, x, y) {
   if (!svg) return;
+  const fig = svg._lay ? null : svg.querySelector('.fig') || svg;
   const L = svg._lay || (svg._lay = {
     set: Object.fromEntries(['sky', 'wall', 'mid', 'floor', 'ceil', 'top', 'front'].map((k) => [k, svg.querySelector('.lay-' + k)])),
-    face: [...svg.querySelectorAll('.lk-face')], half: [...svg.querySelectorAll('.lk-half')], ears: [...svg.querySelectorAll('.lk-ears')], pupil: [...svg.querySelectorAll('.lk-pupil')],
+    face: fig.querySelector('.lk-face'), half: [...fig.querySelectorAll('.lk-half')], ears: fig.querySelector('.lk-ears'), pupil: [...fig.querySelectorAll('.lk-pupil')], head: fig.querySelector('.lk-head'),
     out: svg.classList.contains('in-garden'),
   });
   const s = L.set, f = (v) => v.toFixed(2);
@@ -347,10 +349,11 @@ export function lookScene(svg, x, y) {
   T(s.front, x * 0.5, 0);
   if (s.floor) { if (L.out) T(s.floor, -x * 5, 0); else s.floor.setAttribute('transform', `matrix(1 0 ${f(x * 0.1)} 1 ${f(-x * 0.1 * 372)} 0)`); }
   if (s.ceil) s.ceil.setAttribute('transform', `matrix(1 0 ${f(-x * 0.06)} 1 ${f(-x * 11 + x * 0.06 * 22)} ${f(-y * 4)})`);
-  L.face.forEach((n) => T(n, x * 4.6, y * 3.4));
-  L.half.forEach((n) => T(n, x * 2.4, y * 1.8));
-  L.ears.forEach((n) => T(n, -x * 1.8, -y * 1.4));
-  L.pupil.forEach((n) => T(n, x * 1.3, y * 1.2));
+  T(L.face, x * 8, y * 6);
+  L.half.forEach((n) => T(n, x * 0.9, y * 0.6));
+  T(L.ears, -x * 5, -y * 4);
+  L.pupil.forEach((n) => T(n, x * 9, y * 7));
+  if (L.head) L.head.setAttribute('transform', `translate(${f(x * 6)} ${f(y * 5)}) rotate(${f(x * 2.4)} ${L.head.dataset.c})`);
 }
 
 export function homeThumb(it) {
