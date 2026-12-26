@@ -1,4 +1,4 @@
-import { CAT_BODY, CAT_DEFS, stealHand } from './cat.js';
+import { CAT_BODY, CAT_DEFS } from './cat.js';
 import { shade, rr, lit, el, ball, pa, ln, shadow, box, star, heart, paw, leaf } from './art.js';
 import { DECOR_ITEMS, sofaArt, tableArt, fridgeArt, tubArt, arcadeArt, rugArt, pictureArt, lampArt, plantArt, gardenArt, fenceArt } from './decor.js';
 
@@ -21,17 +21,18 @@ const DEFS = `
   <linearGradient id="g-skyn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f1b45"/><stop offset="1" stop-color="#4a5794"/></linearGradient>
 `;
 export { CAT_BODY };
+export const ART_DEFS = DEFS + CAT_DEFS;
 export function mountDefs() {
   if (document.getElementById('art-defs')) return;
   const d = document.createElement('div');
   d.id = 'art-defs';
   d.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
-  d.innerHTML = `<svg width="0" height="0" aria-hidden="true"><defs>${DEFS}${CAT_DEFS}</defs></svg>`;
+  d.innerHTML = `<svg width="0" height="0" aria-hidden="true"><defs>${ART_DEFS}</defs></svg>`;
   document.body.appendChild(d);
 }
 
 export const ROOMS = [
-  { id: 'living', name: 'Phòng khách', icon: '🛋️', actor: [-62, 122, 1.2], wall: 'w1', floor: 'f1' },
+  { id: 'living', name: 'Phòng khách', icon: '🛋️', actor: [-62, 122, 1.2], cat: [-52, 122, 1.2], wall: 'w1', floor: 'f1' },
   { id: 'kitchen', name: 'Nhà ăn', icon: '🍗', actor: [38, 92, 1.36], wall: 'w2', floor: 'f2' },
   { id: 'bath', name: 'Nhà vệ sinh', icon: '🛁', actor: [-50, 104, 1.3], wall: 'w3', floor: 'f3' },
   { id: 'bed', name: 'Phòng ngủ', icon: '🛏️', actor: [25, 104, 1.36], sleep: [30, 157, 1.3], wall: 'w4', floor: 'f4' },
@@ -299,10 +300,12 @@ export const SCENE = `
   <g id="p-actor">
     <g class="only-living"><g class="dec dec-rug"><ellipse cx="112" cy="212" rx="84" ry="16" fill="#8d68b5"/><ellipse cx="112" cy="210" rx="84" ry="16" fill="#b28dd6"/><ellipse cx="112" cy="210" rx="68" ry="12" fill="none" stroke="#e7d6f7" stroke-width="2" stroke-dasharray="5 4"/></g>${TANK}</g>
     <g id="p-litter" class="only-bath"><ellipse cx="241" cy="240" rx="50" ry="9" fill="url(#g-shadow)"/><path d="M200 218l6-9h70l6 9z" fill="#e8d5a4"/><rect x="198" y="216" width="86" height="8" rx="4" class="p-litrim"/><path d="M203 222h76l-6 18h-64z" class="p-litbox"/><path d="M203 222h76l-6 18h-64z" fill="url(#g-top)"/><path d="M206 217q37-7 70 0" class="p-sand2"/><g class="p-grains"><circle cx="226" cy="212" r="1.6"/><circle cx="234" cy="208" r="1.4"/><circle cx="246" cy="210" r="1.6"/><circle cx="256" cy="207" r="1.3"/></g></g>
-    <g class="p-yarn" transform="translate(178 196)"><circle r="11" class="p-yarnball"/><path d="M-8-4q8 4 16-4M-9 3q9 4 18-2M-4-9q2 10 8 18" class="p-yarnline"/><circle r="11" fill="url(#g-ball)"/></g>
     <ellipse cx="117" cy="211" rx="58" ry="9" fill="url(#g-shadow)" class="p-castshadow"/>
-    <g id="p-arm">${['p-armo', 'p-armb', 'p-armh'].map((k) => `<path d="M134 112C156 122 188 124 224 106" pathLength="100" class="p-armp ${k}"/>`).join('')}<g class="p-paw">${stealHand()}<g class="p-loot" transform="translate(19 -2) rotate(70)"><path d="M-9 0C-4-7 5-6 9-1L15-5L14 1L15 7L9 2C4 7-5 6-9 0z" fill="#ff8c42" stroke="#33272a" stroke-width="1.2"/><circle cx="-3.5" cy="-1.4" r="1.3" fill="#1d1d1f"/></g></g></g>
     <g id="p-cat">${CAT_BODY}</g>
+  </g>
+</svg>
+<svg viewBox="0 0 360 420" class="pet-svg pet-top" id="pet-top" aria-hidden="true">
+  <g class="p-act">
     <g class="p-litfront only-bath"><rect x="198" y="216" width="86" height="8" rx="4" class="p-litrim"/><path d="M203 222h76l-6 18h-64z" class="p-litbox"/><path d="M203 222h76l-6 18h-64z" fill="url(#g-top)"/></g>
     <g id="p-table" class="only-kitchen"></g><g id="p-bowl" class="only-kitchen"><g transform="translate(-6 -45)"><ellipse cx="44" cy="217" rx="28" ry="7" fill="url(#g-shadow)"/><path d="M20 203h48l-6 14h-36z" class="p-bowlc"/><path d="M20 203h48l-6 14h-36z" fill="url(#g-cyl)"/><ellipse cx="44" cy="203" rx="24" ry="5" class="p-bowlin"/><g class="p-kibble"><circle cx="35" cy="201" r="3.4"/><circle cx="43" cy="199" r="3.6"/><circle cx="51" cy="201" r="3.4"/><circle cx="42" cy="203" r="3.4"/></g><ellipse cx="44" cy="203" rx="24" ry="5" fill="none" stroke="#ff8a8d" stroke-width="1.6"/></g></g>
     <g class="p-tubfront only-bath"><path d="M50 172q6 48 32 48h66q26 0 32-48q-65 16-130 0z" class="p-tubc"/><path d="M50 172q6 48 32 48h66q26 0 32-48q-65 16-130 0z" fill="url(#g-ball)" opacity=".6"/>${[[62, 170, 9], [78, 175, 11], [97, 178, 10], [116, 178, 12], [136, 177, 10], [154, 174, 11], [170, 169, 8]].map(([a, b, r]) => `<circle cx="${a}" cy="${b}" r="${r}" fill="#fff"/><circle cx="${a}" cy="${b}" r="${r}" fill="url(#g-ball)" opacity=".5"/>`).join('')}</g>
@@ -313,47 +316,22 @@ export const SCENE = `
 </svg>`;
 
 export function setActor(svg, id, asleep) {
-  const r = ROOM[id];
-  const [x, y, k] = asleep && r.sleep ? r.sleep : r.actor;
-  svg.querySelector('#p-actor').style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+  const r = ROOM[id], at = ([x, y, k]) => `translate(${x} ${y}) scale(${k})`;
+  svg.querySelector('#p-actor').setAttribute('transform', at(asleep && r.sleep ? r.sleep : r.actor));
+  svg._top.querySelector('.p-act').setAttribute('transform', at(r.actor));
 }
 
 export function drawRoom(svg, id, home) {
   const key = id + JSON.stringify((home && home.on) || {});
   if (svg._room === key) return;
   svg._room = key;
-  const a = roomSvg(id, home);
+  const a = roomSvg(id, home), top = svg._top || (svg._top = svg.parentNode.querySelector('#pet-top'));
   svg.querySelector('#p-under').innerHTML = a.under;
-  svg.querySelector('#p-over').innerHTML = a.over;
-  svg.querySelector('#p-table').innerHTML = tableArt(homeOn(home, 'table'));
-  svg.style.setProperty('--tub', homeOn(home, 'tub').c);
+  top.querySelector('#p-over').innerHTML = a.over;
+  top.querySelector('#p-table').innerHTML = tableArt(homeOn(home, 'table'));
+  top.style.setProperty('--tub', homeOn(home, 'tub').c);
   svg.classList.toggle('has-rug', !!homeOn(home, 'rug', id));
   for (const r of ROOMS) svg.classList.toggle('in-' + r.id, r.id === id);
-  svg._lay = null;
-}
-
-export function lookScene(svg, x, y) {
-  if (!svg) return;
-  const fig = svg._lay ? null : svg.querySelector('.fig') || svg;
-  const L = svg._lay || (svg._lay = {
-    set: Object.fromEntries(['sky', 'wall', 'mid', 'floor', 'ceil', 'top', 'front'].map((k) => [k, svg.querySelector('.lay-' + k)])),
-    face: fig.querySelector('.lk-face'), half: [...fig.querySelectorAll('.lk-half')], ears: fig.querySelector('.lk-ears'), pupil: [...fig.querySelectorAll('.lk-pupil')], head: fig.querySelector('.lk-head'),
-    out: svg.classList.contains('in-garden'),
-  });
-  const s = L.set, f = (v) => v.toFixed(2);
-  const T = (n, a, b) => { if (n) n.setAttribute('transform', `translate(${f(a)} ${f(b)})`); };
-  T(s.sky, -x * 16, -y * 6);
-  T(s.wall, -x * 11, -y * 4);
-  T(s.mid, -x * 7, -y * 1.5);
-  T(s.top, -x * 4, -y * 2);
-  T(s.front, x * 0.5, 0);
-  if (s.floor) { if (L.out) T(s.floor, -x * 5, 0); else s.floor.setAttribute('transform', `matrix(1 0 ${f(x * 0.1)} 1 ${f(-x * 0.1 * 372)} 0)`); }
-  if (s.ceil) s.ceil.setAttribute('transform', `matrix(1 0 ${f(-x * 0.06)} 1 ${f(-x * 11 + x * 0.06 * 22)} ${f(-y * 4)})`);
-  T(L.face, x * 8, y * 6);
-  L.half.forEach((n) => T(n, x * 0.9, y * 0.6));
-  T(L.ears, -x * 5, -y * 4);
-  L.pupil.forEach((n) => T(n, x * 9, y * 7));
-  if (L.head) L.head.setAttribute('transform', `translate(${f(x * 6)} ${f(y * 5)}) rotate(${f(x * 2.4)} ${L.head.dataset.c})`);
 }
 
 export function homeThumb(it) {

@@ -1,4 +1,4 @@
-import { LINE, figure, loadPose, poseReady } from './cat.js';
+import { LINE, figure, loadArt, artReady } from './cat.js';
 
 const dk = (hex, k = 0.78) => {
   const n = parseInt(hex.slice(1), 16);
@@ -325,8 +325,8 @@ export function wearOf(w) {
 }
 
 const NUDE = { top: null, bottom: null, shoes: null, neck: null, hand: null };
-const outfit = (w) => Object.fromEntries(LAYERS.map((k) => [k, ITEM[w[k]] && ITEM[w[k]].cat === k ? ITEM[w[k]] : null]));
-function tint(svg, w) {
+export const outfit = (w) => Object.fromEntries(LAYERS.map((k) => [k, ITEM[w[k]] && ITEM[w[k]].cat === k ? ITEM[w[k]] : null]));
+export function tint(svg, w) {
   const s = ITEM[w.skin], t = ITEM[w.top], V = { fur: s.fur, stripe: s.stripe === s.fur ? 'transparent' : s.stripe, belly: s.belly, earin: s.earin, iris: ITEM[w.eye].iris, sleeve: t && t.sl[0] > 60 ? t.sl[1] : s.fur, cuff: t && t.sl[0] > 60 ? t.sl[2] || t.sl[1] : s.fur };
   for (const k in V) svg.style.setProperty('--' + k, V[k]);
 }
@@ -334,8 +334,7 @@ let seq = 0;
 export function applyOutfit(svg, wear, bare = false) {
   if (!svg) return false;
   const full = wearOf(wear), w = bare ? { ...full, ...NUDE, hat: null } : full;
-  const n = svg._pose || 1;
-  const key = n + JSON.stringify(w);
+  const key = JSON.stringify(w);
   if (svg._ofKey === key) return false;
   svg._ofKey = key;
   if (!svg._ofId) svg._ofId = ++seq;
@@ -345,19 +344,17 @@ export function applyOutfit(svg, wear, bare = false) {
   clearTimeout(svg._swap);
   [...box.children].forEach((x) => x !== last && x.remove());
   svg._turn = (svg._turn || 0) + 1;
-  box.insertAdjacentHTML('afterbegin', figure(n, o, `f${svg._ofId}t${svg._turn}`));
+  box.insertAdjacentHTML('afterbegin', figure(o, `f${svg._ofId}t${svg._turn}`));
   if (last) {
     const next = box.firstElementChild;
     next.classList.add('fresh');
     svg._swap = setTimeout(() => { next.classList.remove('fresh'); last.remove(); }, 48);
   }
-  if (!poseReady(n)) {
+  if (!artReady()) {
     const show = () => box.classList.remove('wait');
     box.classList.add('wait');
-    loadPose(n).then(show, show);
+    loadArt().then(show, show);
   }
-  svg._lay = null;
-  svg.setAttribute('data-pose', n);
   tint(svg, w);
   for (const k of ['hat', 'hand', 'shoes', 'hair']) svg.classList.toggle('has-' + k, !!o[k]);
   return true;
@@ -370,7 +367,7 @@ const cached = {};
 export function thumbSvg(it) {
   if (cached[it.id]) return cached[it.id];
   const w = wearOf({ ...NUDE, [it.cat]: it.id });
-  holder.innerHTML = `<svg viewBox="${it.box || THUMB[it.cat]}" class="shop-thumb th-${it.cat}" preserveAspectRatio="xMidYMid slice">${figure(1, outfit(w), 'x', 'art')}</svg>`;
+  holder.innerHTML = `<svg viewBox="${it.box || THUMB[it.cat]}" class="shop-thumb th-${it.cat}" preserveAspectRatio="xMidYMid slice">${figure(outfit(w), 'x', 'art')}</svg>`;
   const svg = holder.firstElementChild;
   tint(svg, w);
   svg.querySelectorAll(DROP[it.cat] || '.p-body').forEach((n) => n.remove());

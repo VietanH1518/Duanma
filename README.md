@@ -39,10 +39,11 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 
 **Thú cưng**
 - Ngôi nhà nhiều phòng cho mèo, hai người cùng chăm: phòng khách có bể cá, nhà ăn, nhà vệ sinh, phòng ngủ, phòng game và sân vườn. Vuốt ngang hoặc chạm biểu tượng để đổi phòng, vòng quanh biểu tượng cho biết chỉ số của phòng đó
-- Căn phòng vẽ kiểu 2.5D có khối, bóng và chiều sâu, mèo nhìn theo ngón tay, phòng nghiêng theo máy
+- Căn phòng vẽ kiểu 2.5D có khối, bóng và chiều sâu
+- Mèo cử động thật: thở, chớp mắt, vẫy tai, đung đưa đuôi, nhìn theo ngón tay, tự đi dạo quanh phòng, đi bộ sang phòng khác. Chạm vào sàn thì mèo chạy tới, chạm đầu, bụng, tay, chân hay đuôi mỗi chỗ một phản ứng, giữ và xoa để vuốt ve
 - Hoàn thành một nhiệm vụ trong dự án được 2 xu, xong cả dự án được 20 xu
 - Điểm danh mỗi ngày và 4 nhiệm vụ hằng ngày để nhận xu
-- Mèo lên cấp theo điểm chăm sóc, mỗi cấp mở thêm tư thế, kiểu dáng hoặc phòng mới và tặng 10 xu
+- Mèo lên cấp theo điểm chăm sóc, mỗi cấp mở thêm động tác, kiểu dáng hoặc phòng mới và tặng 10 xu
 - Để mèo đói hẳn 12 giờ mèo sẽ ốm, cần mua thuốc 15 xu. Bản APK gửi thông báo khi mèo đói
 - Cửa hàng nội thất với 200 món cho từng phòng: giấy dán tường, sàn, sofa, kệ, bàn ăn, tủ lạnh, bồn tắm, giường, cây cào móng, máy game, tranh, đèn, thảm, rèm, cây cảnh, đồ sân vườn, hàng rào
 - Cho mèo ăn, vuốt ve, tắm, chơi cuộn len, cho đi ngủ, đánh thức
@@ -62,8 +63,9 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Chỉnh tốc độ đói, buồn chán, bẩn, hồi năng lượng của mèo và tốc độ đói, nước bẩn, lớn của cá, từ x0,25 đến x10, trong Cài đặt
 - Mỗi lần cho mèo ăn tốn 1 gói hạt, cứ 10 tin nhắn giữa hai người được thêm 1 gói, hoặc mua 1 gói với giá 3 xu
 - Mèo mắc vệ sinh theo thời gian, vào nhà vệ sinh để mèo ra khay cát, để lâu mèo sẽ bẩn nhanh hơn
-- Mèo đứng hai chân, mặc sẵn áo khoác, quần túi hộp, giày cổ cao và tai nghe, có mười dáng vẽ riêng: đứng, vẫy tay, tạo dáng, giơ ngón cái, nhảy múa, trượt ván, nghe nhạc, chơi máy, ngáp ngủ, ăn mừng. Quần áo, mũ, tóc, kính và màu lông mặc được trên mọi dáng
-- Khi rảnh mèo tự đổi dáng theo từng phòng, bảng Tư thế có 12 dáng để diễn
+- Mèo đứng hai chân, mặc sẵn áo khoác, quần túi hộp, giày cổ cao và tai nghe. Quần áo, mũ, tóc, kính và màu lông mặc được trong mọi động tác
+- Bảng Động tác có 28 màn diễn: nhảy cẫng, vỗ tay, cúi chào, xoay vòng, lắc hông, tâng bóng, tập tạ, lộn vòng, trượt ván, moonwalk, đánh đàn, chụp ảnh, võ mèo và nhiều màn khác, lên cấp để mở thêm
+- Ăn, tắm, đi vệ sinh, uống thuốc, chơi len, đuổi bướm, bắt đom đóm ban đêm, ngủ và bắt cá đều có chuyển động riêng từng bước
 - Cửa hàng trang phục với 581 món: áo, quần váy, giày dép, mũ, kiểu tóc, kính mặt nạ, đồ đeo cổ, đồ cầm tay, màu mắt, màu lông, giá 10 đến 50 xu, chạm để mặc thử trước khi mua, đồ đã mua nằm trong Tủ đồ
 - Khi đang ở phòng khách, mèo thỉnh thoảng lén vươn tay bắt trộm cá, bấm vào mèo để ngăn lại
 - Bấm nút micro, mèo vểnh tai nghe rồi nhại lại bằng giọng cao

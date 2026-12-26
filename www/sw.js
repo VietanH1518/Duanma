@@ -1,8 +1,7 @@
-const CACHE = 'duanma-shell-v24';
-const SHELL = ['./', 'index.html', 'config.js', 'css/app.css', 'js/app.js', 'js/store.js', 'js/crypto.js', 'js/stickers.js', 'js/cache.js', 'js/wardrobe.js', 'js/rooms.js', 'js/cat.js', 'js/poses.js', 'img/cat/1.webp', 'img/cat/head.webp', 'js/art.js', 'js/decor.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
-const ART = [2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `img/cat/${n}.webp`);
+const CACHE = 'duanma-shell-v25';
+const SHELL = ['./', 'index.html', 'config.js', 'css/app.css', 'js/app.js', 'js/store.js', 'js/crypto.js', 'js/stickers.js', 'js/cache.js', 'js/wardrobe.js', 'js/rooms.js', 'js/cat.js', 'js/poses.js', 'js/rig.js', 'js/rigart.js', 'js/props.js', 'js/moves.js', 'js/actor.js', 'js/acts.js', 'img/cat/rig.webp', 'img/cat/1.webp', 'img/cat/head.webp', 'js/art.js', 'js/decor.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL).then(() => Promise.all(ART.map((u) => c.add(u).catch(() => {}))))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('duanma-shell') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
