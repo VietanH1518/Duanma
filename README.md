@@ -14,6 +14,7 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Tin nhắn thoại: nhấn micro để ghi âm, tối đa 5 phút
 - GIF: tìm trên GIPHY, lưu GIF yêu thích, tải GIF từ máy
 - Hơn 1.000 emoji chia theo nhóm, nhớ các emoji dùng gần đây, thả cảm xúc bằng emoji bất kỳ
+- Trợ lý Matcha: thêm @matcha vào tin nhắn để hỏi, bấm Trả lời dưới câu của Matcha để hỏi tiếp, cả hai người đều thấy câu trả lời. Cần khoá Gemini trong Cài đặt
 - Trạng thái đã xem, đếm tin chưa đọc
 
 **Dự án**

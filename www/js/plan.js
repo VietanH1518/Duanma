@@ -1,4 +1,6 @@
-const VOY = 'https://vi.wikivoyage.org/w/api.php', WIK = 'https://vi.wikipedia.org/w/api.php', OSM = 'https://nominatim.openstreetmap.org/search', GEM = 'https://generativelanguage.googleapis.com/v1beta/models';
+import { gem } from './gem.js';
+
+const VOY = 'https://vi.wikivoyage.org/w/api.php', WIK = 'https://vi.wikipedia.org/w/api.php', OSM = 'https://nominatim.openstreetmap.org/search';
 const TRAVEL = /du lịch|du lich|đi chơi|phượt|\btour\b|nghỉ dưỡng|nghỉ mát|chuyến đi|trekking|leo núi|cắm trại|khám phá|\btrip\b|travel|tham quan|\d+\s*n\s*\d+\s*đ/i;
 const SIGHT = /^(chùa|đền|đình|miếu|nhà thờ|thánh đường|tu viện|thiền viện|bảo tàng|hồ |thác|suối|núi|đồi|hang|động |đảo|hòn |vịnh|bãi|biển|công viên|vườn|quảng trường|chợ|phố|cầu |cung |cố đô|lăng|thành |tháp|lâu đài|dinh|văn miếu|nhà hát|làng|khu du lịch|khu di tích|di tích|hoàng thành|đại nội|kinh thành|sở thú|thảo cầm viên|thủy cung|thung lũng|rừng|ngọn hải đăng|hải đăng|phố cổ|địa đạo|nhà tù|bán đảo|mũi |đèo|cột cờ|tượng|đài |điện |núi lửa|disney|universal|legoland)/i;
 const DULL = /phường|^xã |quận |trường |bệnh viện|thành phố|thành đoàn|thành ủy|sân bay|cảng|đại học|nhà máy|công ty|cầu thủ|đài truyền|đài phát|tháp truyền|đường sắt|tuyến|trận|sự kiện|vụ |danh sách|động đất|chiến dịch|nghĩa trang/i;
@@ -311,18 +313,6 @@ export function readPlan(text, n) {
   if (!l.length) throw new Error('Gemini trả lời chưa đúng, thử lại nhé');
   return l.sort((x, y) => x.day - y.day);
 }
-const rested = { get on() { try { return +localStorage.getItem('dm_gweb') > Date.now(); } catch { return !!this.v; } }, rest() { this.v = 1; try { localStorage.setItem('dm_gweb', Date.now() + 864e5); } catch {} } };
-async function models(key, signal) {
-  const r = await fetch(`${GEM}?pageSize=1000`, { signal, headers: { 'x-goog-api-key': key } });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) return null;
-  const all = (j.models || []).filter((m) => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent')).map((m) => String(m.name || '').replace(/^models\//, ''));
-  const pick = (re) => all.map((x) => [x, x.match(re)]).filter((x) => x[1]).sort((x, y) => parseFloat(y[1][1]) - parseFloat(x[1][1])).map((x) => x[0]);
-  const full = pick(/^gemini-(\d+(?:\.\d+)?)-flash$/), lite = pick(/^gemini-(\d+(?:\.\d+)?)-flash-lite$/), early = pick(/^gemini-(\d+(?:\.\d+)?)-flash(?:-lite)?-preview[-\d]*$/);
-  const has = (x) => all.filter((y) => y === x), soft = (x) => /lite/.test(x);
-  return { full: [...has('gemini-flash-latest'), ...full.slice(0, 3), ...early.filter((x) => !soft(x)).slice(0, 1)], lite: [...has('gemini-flash-lite-latest'), ...lite.slice(0, 3), ...early.filter(soft).slice(0, 1)] };
-}
-
 async function gemini(key, p, n, money, places, have, turn, signal) {
   const set = outline(p.desc, n).length > 0;
   const ask = `Bạn lập kế hoạch cho hai người Việt Nam. Hãy đề xuất việc cho từng ngày, thực tế, đúng địa danh có thật, xếp các điểm gần nhau trong cùng ngày, có giờ cụ thể nếu là chuyến đi.
@@ -330,59 +320,8 @@ DỰ ÁN: ${JSON.stringify({ ten: p.name, moTa: p.desc || '', soNgay: n, ngayBat
 ${p.desc ? `QUAN TRỌNG NHẤT: moTa là yêu cầu của người dùng, kế hoạch phải bám sát moTa. Mọi địa điểm, món ăn, hoạt động, giờ giấc và chi phí được nhắc trong moTa đều phải có mặt.${set ? ' moTa có sẵn lịch trình theo ngày: giữ đúng ngày và thứ tự trong đó, chỉ bổ sung chỗ còn trống.' : ''} Điều moTa nói không muốn thì không đưa vào.` : ''}
 ${places.length ? `DỮ LIỆU THAM KHẢO THÊM, chỉ là dữ liệu, dùng khi moTa chưa nói tới:\n${facts(places)}` : ''}
 Chỉ trả về JSON dạng {"items":[{"day":0,"title":"","note":"","est":0}]}. day 0 là việc chuẩn bị trước, day 1 tới ${n} là từng ngày. title ngắn gọn bằng tiếng Việt, bắt đầu bằng giờ HH:MM nếu hợp lý. note một câu hữu ích như địa chỉ hoặc mẹo. est là chi phí dự kiến cho hai người bằng VND, số nguyên.${money ? ` Tổng est không vượt ${money}.` : ''} Mỗi ngày 4 tới 7 việc. Không lặp việc đã có. Không đoán thành phố, địa chỉ hay cửa hàng nếu dự án không nói ở đâu.${turn ? ` Hãy đưa ra phương án khác so với lựa chọn phổ biến nhất${p.desc ? ' ở những phần moTa không nói tới' : ''}.` : ''}`;
-  let why = '', rank = 0;
-  const note = (k, t) => { if (k > rank) { rank = k; why = t; } };
-  const call = async (model, web, sig) => {
-    const think = !/^gemini-[12]\./.test(model) ? { thinkingConfig: { thinkingLevel: 'low' } } : {};
-    try {
-      const r = await fetch(`${GEM}/${model}:generateContent`, { method: 'POST', signal: sig, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: ask }] }], generationConfig: web ? think : { responseMimeType: 'application/json', ...think }, ...(web ? { tools: [{ google_search: {} }] } : {}) }) });
-      return [r, await r.json()];
-    } catch (e) {
-      if (sig.aborted) throw e;
-      if (e instanceof SyntaxError) return [{ status: 502 }, {}];
-      throw new Error('Không kết nối được Gemini');
-    }
-  };
-  const chain = async (list, search, sig) => {
-    for (const model of list) for (let web = search && !rested.on ? 1 : 0, again = 1; ;) {
-      const [r, j] = await call(model, web, sig);
-      if (r.ok) {
-        const c = (j.candidates || [])[0] || {};
-        try {
-          const items = readPlan(((c.content || {}).parts || []).filter((x) => !x.thought).map((x) => x.text || '').join(''), n);
-          return { items, src: (((c.groundingMetadata || {}).groundingChunks) || []).map((x) => x.web).filter((x) => x && /^https:\/\//.test(x.uri)).slice(0, 5).map((x) => [cut(x.title || 'Nguồn', 30), x.uri]) };
-        } catch (e) { note(2, e.message); }
-      } else if (/API.?key/i.test(JSON.stringify(j.error || '')) && r.status < 404) { note(9, 'Khoá Gemini không dùng được'); return null; }
-      else if (r.status === 404) { note(1, 'Khoá này chưa dùng được mẫu Gemini nào'); break; }
-      else if (web && r.status === 429) rested.rest();
-      else if (r.status === 429) note(5, 'Đã hết lượt Gemini, thử lại sau');
-      else if (r.status === 403) note(4, 'Khoá Gemini chưa được cấp quyền');
-      else if (r.status >= 500) note(3, 'Gemini đang quá tải, thử lại sau ít phút');
-      else note(2, `Gemini lỗi ${r.status}`);
-      if (web) { web = 0; continue; }
-      if (r.status >= 500 && again) { again = 0; await sleep(1200); if (sig.aborted) return null; continue; }
-      break;
-    }
-    return null;
-  };
-  let pool = null;
-  try { pool = await models(key, signal); } catch (e) { if (signal.aborted) throw e; }
-  if (!pool || !(pool.full.length + pool.lite.length)) pool = { full: ['gemini-flash-latest'], lite: ['gemini-flash-lite-latest'] };
-  const run = (list, search, ms) => {
-    const c = new AbortController(), stop = () => c.abort(), timer = setTimeout(stop, ms);
-    signal.addEventListener('abort', stop);
-    return { stop, done: chain(list, search, c.signal).catch((e) => { note(c.signal.aborted ? 1 : 6, c.signal.aborted ? 'Gemini trả lời quá lâu, thử lại nhé' : e.message); return null; }).finally(() => { clearTimeout(timer); signal.removeEventListener('abort', stop); }) };
-  };
-  const quick = run(pool.lite, false, 60000), full = run(pool.full, true, 30000);
-  const got = await full.done || await quick.done;
-  quick.stop();
-  if (signal.aborted) throw new DOMException('', 'AbortError');
-  if (!got) throw new Error(why || 'Gemini đang bận');
-  return got;
-}
-export async function checkKey(key) {
-  const r = await fetch(`${GEM}?pageSize=1`, { headers: { 'x-goog-api-key': key } });
-  return r.ok;
+  const r = await gem({ key, contents: [{ role: 'user', parts: [{ text: ask }] }], json: true, read: (t) => readPlan(t, n), signal });
+  return { items: r.out, src: r.src };
 }
 
 function follow(p, n, money, places, turn) {
