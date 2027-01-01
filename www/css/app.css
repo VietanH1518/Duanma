@@ -902,3 +902,6 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 #pl-sum { text-align: center; font-size: 13px; font-weight: 600; color: var(--muted); }
 #pl-sum:empty { display: none; }
 #pl-sum.over { color: var(--danger); }
+.plan-warn { background: var(--surface-2); color: var(--danger); border-radius: 12px; padding: 10px 14px; font-size: 14px; margin: 0 0 12px; }
+.proj-desc { margin-bottom: 8px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+.proj-desc.open { -webkit-line-clamp: none; }

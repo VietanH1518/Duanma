@@ -5,7 +5,7 @@ import { idbGet, idbSet, idbClear } from './cache.js';
 import { ITEMS, ITEM, SHOP_CATS, FIXED, wearOf, applyOutfit, thumbSvg, tint } from './wardrobe.js';
 import { CAT_BODY } from './cat.js';
 import { cat } from './acts.js';
-import { suggest, checkKey, daysFrom } from './plan.js';
+import { suggest, checkKey, daysFrom, outline } from './plan.js';
 import { ROOMS, ROOM, SCENE, HOME, HOME_ITEMS, HOME_CATS, HOME_OPT, ROOM_CATS, homeKey, homeOn, homeThumb, homePreview, mountDefs, drawRoom, setActor } from './rooms.js';
 
 const APP = 'Duanma';
@@ -1981,7 +1981,7 @@ function projectForm(p) {
     <h3>${isNew ? 'Dự án mới' : 'Sửa dự án'}</h3>
     <div class="field"><span>Biểu tượng</span><div class="color-pick" id="emo">${EMOJI_PROJ.map((e) => `<button data-e="${e}" class="${e === p.emoji ? 'on' : ''}">${e}</button>`).join('')}</div></div>
     <label class="field"><span>Tên dự án</span><input class="input" id="pn" value="${esc(p.name)}" placeholder="Sửa văn phòng"></label>
-    <label class="field"><span>Mô tả</span><input class="input" id="pd" value="${esc(p.desc || '')}"></label>
+    <label class="field"><span>Mô tả</span><textarea class="input" id="pd" rows="3">${esc(p.desc || '')}</textarea></label>
     <label class="field"><span>Ngân sách</span><input class="input" id="pb" inputmode="decimal" value="${moneyInput(p.budget)}" placeholder="5tr"></label>
     <div class="row">
       <label class="field"><span>Số ngày dự kiến</span><input class="input" id="pdays" type="number" min="0" max="60" inputmode="numeric" value="${projDays(p) || ''}" placeholder="3"></label>
@@ -2012,7 +2012,7 @@ function projectForm(p) {
 function planProject(pid) {
   const p = findProject(pid);
   if (!p) return;
-  const st = { turn: 0, place: '', days: projDays(p) || daysFrom(`${p.name} ${p.desc || ''}`), res: null, off: new Set(), err: '', msg: '' };
+  const st = { turn: 0, place: '', days: Math.max(projDays(p), ...outline(p.desc).map((x) => x.day)) || daysFrom(`${p.name} ${p.desc || ''}`), res: null, off: new Set(), err: '', msg: '' };
   let ctl = null;
   openSheet(`<h3>Đề xuất cho ${esc(p.name)}</h3><div id="plan"></div>`, (sh, close) => {
     const box = $('#plan', sh), alive = () => box.isConnected;
@@ -2035,13 +2035,13 @@ function planProject(pid) {
         return;
       }
       const days = [...new Set(r.items.map((x) => x.day))], q = { ...p, days: st.days };
-      box.innerHTML = `${form}${days.map((d) => `<div class="day-head"><b>${st.days ? dayName(q, d) : 'Việc cần làm'}</b>${dayDate(q, d) ? `<span>${fmtDate(dayDate(q, d))}</span>` : ''}</div><div class="plan-day">${r.items.map((x, i) => (x.day !== d ? '' : `<label class="plan-it"><input type="checkbox" data-i="${i}" ${st.off.has(i) ? '' : 'checked'}><span><b>${esc(x.title)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span>${x.est ? `<em>${money(x.est)}</em>` : ''}</label>`)).join('')}</div>`).join('')}
+      box.innerHTML = `${form}${r.warn ? `<div class="plan-warn">${esc(r.warn)}</div>` : ''}${days.map((d) => `<div class="day-head"><b>${st.days ? dayName(q, d) : 'Việc cần làm'}</b>${dayDate(q, d) ? `<span>${fmtDate(dayDate(q, d))}</span>` : ''}</div><div class="plan-day">${r.items.map((x, i) => (x.day !== d ? '' : `<label class="plan-it"><input type="checkbox" data-i="${i}" ${st.off.has(i) ? '' : 'checked'}><span><b>${esc(x.title)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span>${x.est ? `<em>${money(x.est)}</em>` : ''}</label>`)).join('')}</div>`).join('')}
         ${r.src.length || r.by === 'gemini' ? `<div class="plan-src">${r.by === 'gemini' ? '<span>Gemini</span>' : ''}${r.src.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>` : ''}
         <div class="plan-foot"><div id="pl-sum"></div><div class="actions"><button class="btn ghost" data-x="again">Đề xuất khác</button><button class="btn" id="pl-ok" data-x="add"></button></div></div>`;
       count();
     };
     const go = async () => {
-      const c = ctl = new AbortController(), timer = setTimeout(() => { c.late = true; c.abort(); }, 120000);
+      const c = ctl = new AbortController(), timer = setTimeout(() => { c.late = true; c.abort(); }, 170000);
       st.err = ''; st.msg = '';
       paint();
       try {
@@ -2049,7 +2049,7 @@ function planProject(pid) {
         const r = await suggest({ project: q, days: st.days, money: left(), place: st.place, key: S.prefs.geminiKey, have: (q.tasks || []).map((t) => t.title), turn: st.turn, signal: c.signal, step: (m) => { st.msg = m; const b = $('.plan-wait b', box); if (b) b.textContent = m; } });
         if (ctl !== c) return;
         st.res = r; st.off = new Set(); st.days = r.days;
-        if (r.warn) toast(r.warn, 4000);
+        
       } catch (e) {
         if (ctl !== c) return;
         st.res = null; st.err = c.late ? 'Mạng chậm quá, thử lại nhé' : e.message;
@@ -2247,7 +2247,7 @@ function renderProjectDetail(view, p) {
   view.innerHTML = `<div class="scroll"><div class="list">
     ${seg}
     <div class="card">
-      ${p.desc ? `<div class="muted" style="margin-bottom:8px">${esc(p.desc)}</div>` : ''}
+      ${p.desc ? `<div class="muted proj-desc">${esc(p.desc)}</div>` : ''}
       <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:22px">${s.pct}%</b><span class="muted">${s.done}/${s.total} nhiệm vụ${nDays ? ` · ${nDays} ngày${p.start ? ` từ ${fmtDate(p.start)}` : ''}` : ''}</span></div>
       <div class="progress"><div style="width:${s.pct}%"></div></div>
       <div class="summary">
@@ -2284,6 +2284,8 @@ function renderProjectDetail(view, p) {
   view.onclick = (e) => {
     const pv = e.target.closest('[data-pv]');
     if (pv) { S.projView = pv.dataset.pv; renderAll(); return; }
+    const pd = e.target.closest('.proj-desc');
+    if (pd) { pd.classList.toggle('open'); return; }
     if (e.target.closest('[data-plan]')) return planProject(p.id);
     const rt = e.target.closest('[data-rate]');
     if (rt) { rateProject(p, parseInt(rt.dataset.rate, 10)); return; }
@@ -4878,7 +4880,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 3.3</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 3.4</p>
   </div></div>`;
   const pr = $('#petrem');
   if (pr) pr.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) { LS.set('petRemind', +b.dataset.r); syncReminders(); renderSettings(); } };

@@ -1,5 +1,4 @@
 const VOY = 'https://vi.wikivoyage.org/w/api.php', WIK = 'https://vi.wikipedia.org/w/api.php', OSM = 'https://nominatim.openstreetmap.org/search', GEM = 'https://generativelanguage.googleapis.com/v1beta/models';
-const MODELS = ['gemini-flash-latest', 'gemini-2.5-flash'];
 const TRAVEL = /du lịch|du lich|đi chơi|phượt|\btour\b|nghỉ dưỡng|nghỉ mát|chuyến đi|trekking|leo núi|cắm trại|khám phá|\btrip\b|travel|tham quan|\d+\s*n\s*\d+\s*đ/i;
 const SIGHT = /^(chùa|đền|đình|miếu|nhà thờ|thánh đường|tu viện|thiền viện|bảo tàng|hồ |thác|suối|núi|đồi|hang|động |đảo|hòn |vịnh|bãi|biển|công viên|vườn|quảng trường|chợ|phố|cầu |cung |cố đô|lăng|thành |tháp|lâu đài|dinh|văn miếu|nhà hát|làng|khu du lịch|khu di tích|di tích|hoàng thành|đại nội|kinh thành|sở thú|thảo cầm viên|thủy cung|thung lũng|rừng|ngọn hải đăng|hải đăng|phố cổ|địa đạo|nhà tù|bán đảo|mũi |đèo|cột cờ|tượng|đài |điện |núi lửa|disney|universal|legoland)/i;
 const DULL = /phường|^xã |quận |trường |bệnh viện|thành phố|thành đoàn|thành ủy|sân bay|cảng|đại học|nhà máy|công ty|cầu thủ|đài truyền|đài phát|tháp truyền|đường sắt|tuyến|trận|sự kiện|vụ |danh sách|động đất|chiến dịch|nghĩa trang/i;
@@ -30,6 +29,55 @@ export function daysFrom(text) {
   return m ? Math.max(1, Math.min(60, +m[1])) : 0;
 }
 
+const SLOT = { 'sáng': [480, 120], 'trưa': [720, 60], 'chiều': [840, 120], 'tối': [1110, 90], 'đêm': [1200, 60] };
+const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const cost = (t) => { const m = [...t.matchAll(/(\d+(?:[.,]\d+)*)\s*(k|nghìn|ngàn|tr|triệu|đồng|vnđ|vnd|đ|₫)(\d)?(?![\p{L}\d])/giu)].pop(); if (!m) return 0; const u = m[2].toLowerCase(), big = /^tr/.test(u), v = big || u === 'k' || /^ng/.test(u) ? parseFloat(m[1].replace(',', '.')) * (big ? 1e6 : 1000) + (big && m[3] ? +m[3] * 1e5 : 0) : +m[1].replace(/[.,]/g, ''); return v > 0 && v < 1e11 ? Math.round(v) : 0; };
+const bits = (t) => { const out = []; let at = '', deep = 0; for (const c of t) { if (c === '(') deep++; if (c === ')') deep = Math.max(0, deep - 1); if (!deep && /[\n;,•●▪→➜+]/.test(c)) { out.push(at); at = ''; } else at += c; } return [...out, at].flatMap((x) => x.split(/\s+[-–—*]+>?\s+|->|=>|\.\s+(?=\p{Lu})/u)); };
+const strip = (x) => x.replace(/^[\s\-–—*:.,>/)]+|[\s\-–—*:;,.]+$/g, '').trim();
+
+export function outline(text, max = 60) {
+  const t = String(text || '').normalize('NFC'), marks = [...t.matchAll(/(?<![\p{L}\p{M}\d])(?:ngày(?:\s+thứ)?|day|n)\s*(\d{1,2}|nhất|hai|ba|tư|năm|sáu|bảy)(?![\p{L}\p{M}\d/])(?!\s*(?:đêm|đ(?![\p{L}])|n(?![\p{L}])|tháng|ngày|người))/giu)].filter((m) => !/\d\s*$/.test(t.slice(0, m.index)) && !/^\s*[-–.]\s*\d{1,2}(?:\s|\/|$)/.test(t.slice(m.index + m[0].length)) && !(/^n\s*\d/i.test(m[0]) && !/^\s*[:.\-–)]/.test(t.slice(m.index + m[0].length))));
+  const words = { 'nhất': 1, hai: 2, ba: 3, 'tư': 4, 'năm': 5, 'sáu': 6, 'bảy': 7 }, out = [];
+  marks.forEach((m, k) => {
+    const day = +m[1] || words[m[1].toLowerCase()];
+    if (!day || day > max) return;
+    const body = t.slice(m.index + m[0].length, k + 1 < marks.length ? marks[k + 1].index : t.length).replace(/(?<![\p{L}\p{M}\d.,:])(?<!(?:lúc|khoảng|tầm|từ|đến|tới|trước|sau|mất|hơn|gần|[-–])\s*)((?:\d{1,2}\s*(?:h|giờ|:)\s*(?:[0-5]\d)?)(?:\s*[-–]\s*\d{1,2}\s*(?:h|giờ|:)\s*(?:[0-5]\d)?)?)(?![\p{L}\d])(?!\s*(?:[,;.)\n]|$))/giu, '\n$1 ').replace(/(?<![\p{L}\p{M}])(buổi\s+)?(sáng|trưa|chiều|tối|đêm)\s*[:\-–]/giu, '\n$2: ');
+    let slot = null, count = 0, hour = '', split = /\n\s*\d{1,2}\s*(h|giờ|:)/i.test(body);
+    const parts = bits(body), road = body.match(/^[\s:.)]*((?:\p{Lu}[\p{L}\p{M}]*\s+){1,4})[-–—→]\s*((?:\p{Lu}[\p{L}\p{M}]*\s*){1,4})(?=[,;.\n(]|$)/u);
+    if (road) { const a = road[1].trim(), b = road[2].trim(), k = parts.findIndex((x) => strip(x) === a); if (k >= 0 && strip(parts[k + 1] || '') === b) parts.splice(k, 2, `${a} – ${b}`.replace(/ – /, '\u2009–\u2009')); }
+    for (const raw of parts) {
+      let x = raw.replace(/^[\s\-–—*•]+/, '').trim();
+      const p = x.match(/^(sáng|trưa|chiều|tối|đêm)\s*:/i);
+      if (p) { slot = SLOT[p[1].toLowerCase()]; count = 0; hour = ''; x = x.slice(p[0].length); }
+      const h = x.match(/^(\d{1,2})\s*(?:h|giờ|:)\s*([0-5]\d)?(?:\s*[-–]\s*\d{1,2}\s*(?:h|giờ|:)\s*(?:[0-5]\d)?)?\s*/i);
+      if (h && +h[1] < 24) { hour = `${h[1].padStart(2, '0')}:${h[2] || '00'}`; slot = null; x = x.slice(h[0].length); }
+      x = strip(x);
+      if (x.length < 2 || !/\p{L}/u.test(x)) continue;
+      let time = '';
+      if (hour) { time = hour; hour = ''; } else if (slot) { time = hhmm(Math.min(1410, slot[0] + slot[1] * count)); count++; }
+      const last = out[out.length - 1];
+      if (!time && split && last && last.day === day && last.time && x.length < 90) { last.note = last.note ? `${last.note}, ${x}` : cap(x); last.est = last.est || cost(x); continue; }
+      out.push({ day, time, title: cap(x), note: '', est: cost(x) });
+    }
+  });
+  return out.map((x) => { if (x.title.length <= 110) return x; const k = x.title.slice(0, 110).lastIndexOf(' '); return { ...x, title: `${x.title.slice(0, k)}…`, note: x.note || x.title.slice(0, 500) }; });
+}
+
+const EAT = /^(?:ăn|uống|nếm|thưởng thức|cà phê|cafe|coffee)\s+(?!chơi|mừng|tối$|trưa$|sáng$)/i;
+function wishes(text) {
+  const see = [], eat = [], no = [];
+  for (const piece of bits(String(text || '').normalize('NFC'))) { let food = false; for (const raw of piece.split(/\s+(?:và|với|rồi|sau đó)\s+|:\s/i)) {
+    let x = strip(raw).replace(/^(?:\S+\s+)?(?:muốn|thích|ưu tiên|nhớ|phải|cần|sẽ|dự định|định)\s+/i, '');
+const bad = x.match(/(?<!\p{L})(?:không|đừng|tránh|trừ|chưa)(?!\p{L})\s*(.*)$/iu);
+    if (bad) { const k = norm(bad[1].replace(/^(?:(?:muốn|thích|cần|phải|đi|thăm|ghé|ăn|uống|vào|tới|đến|có|xem|tham quan)\s+)+/i, '')); if (k.length > 3) no.push(k); continue; }
+    if (EAT.test(x)) { food = true; x = strip(x.replace(EAT, '')); if (x.length > 2 && x.split(' ').length < 8) eat.push(x); continue; }
+    if (food && !SIGHT.test(x) && x.length > 2 && x.split(' ').length < 6) { eat.push(x); continue; }
+    x = x.replace(/^(?:đi|thăm|ghé|tham quan|check\s?in|chụp ảnh|xem|ngắm|leo|lên|tới|đến|dạo|chơi|săn mây)\s+(?:qua\s+|ở\s+|tại\s+|chơi\s+)?/i, '');
+    if (x.length > 3 && x.split(' ').length < 8 && (SIGHT.test(x) || /^\p{Lu}[\p{L}\p{M}]*(?:\s+\p{Lu}[\p{L}\p{M}]*)+$/u.test(x) || /^\p{Lu}\p{Ll}{6,}$/u.test(x))) see.push(x);
+  } }
+  return { see, eat, no };
+}
+
 function phrases(text) {
   const out = [], parts = String(text || '').split(/[^\p{L}\p{M}'\s]+/u);
   for (const part of parts) {
@@ -47,7 +95,10 @@ function phrases(text) {
 }
 
 async function voyage(text, signal) {
-  const list = phrases(text), titles = [...new Set(list.map((x) => x.t))].slice(0, 48);
+  const list = phrases(text), seen = new Map();
+  list.forEach((x) => seen.set(x.t, (seen.get(x.t) || 0) + 1));
+  let titles = [...seen.keys()];
+  if (titles.length > 48) titles = titles.filter((x) => x.split(' ').length < 4).sort((a, b) => seen.get(b) - seen.get(a)).slice(0, 48);
   if (!titles.length) return [];
   const j = await wiki(VOY, { prop: 'revisions|coordinates', rvprop: 'content', rvslots: 'main', titles: titles.join('|'), redirects: 1, colimit: 50 }, signal);
   const q = j.query || {}, to = {};
@@ -163,7 +214,10 @@ const ANY = [['Chốt mục tiêu và kết quả cần đạt', 0], ['Chia vi�
 const round = (v) => Math.round(v / 10000) * 10000;
 function work(p, n, money) {
   const text = `${p.name} ${p.desc || ''}`, kind = KINDS.find((k) => k[0].test(p.name)) || KINDS.find((k) => k[0].test(text)), list = kind ? kind[1] : ANY;
-  return list.map(([title, w], i) => ({ day: n ? Math.min(n, 1 + Math.floor((i * n) / list.length)) : 0, title, note: '', est: money ? round((money * w * 0.95) / 100) : 0 }));
+  const own = bits(p.desc || '').map(strip).filter((x) => x.length > 3 && x.length < 90 && x.split(' ').length > 1), all = [...list];
+  if (own.length > 1) { const at = kind ? Math.ceil(list.length * 0.6) : all.findIndex((x) => x[0] === 'Làm phần việc chính'); all.splice(at, kind ? 0 : 1, ...own.slice(0, 30).map((x) => [cap(x), kind ? 8 : 30 / own.length, cost(x)])); }
+  const fixed = all.reduce((t, x) => t + (x[2] || 0), 0), sum = all.reduce((t, x) => t + (x[2] ? 0 : x[1]), 0) || 1, rest = Math.max(0, money * 0.95 - fixed);
+  return all.map(([title, w, c], i) => ({ day: n ? Math.min(n, 1 + Math.floor((i * n) / all.length)) : 0, title, note: '', est: c || (money && w ? round((rest * w) / sum) : 0) }));
 }
 
 function share(places, n) {
@@ -209,7 +263,16 @@ function trip(p, n, money, places, turn) {
   add(0, 'Xem dự báo thời tiết và xếp hành lý');
   const text = norm(p.desc || ''), hint = (x) => { const w = norm(x.name).split(' '); return w.some((_, i) => i < w.length - 1 && text.includes(`${w[i]} ${w[i + 1]}`) && w[i].length + w[i + 1].length > 5); };
   places.forEach((pl) => { if (text) pl.eat = [...pl.eat.filter(hint), ...pl.eat.filter((x) => !hint(x))]; });
-  for (const m of String(p.desc || '').matchAll(/(?:đi|thăm|ghé|tới|đến|xem|ngắm|leo|lên)\s+((?:\p{Lu}[\p{L}\p{M}]*)(?:\s+\p{Lu}[\p{L}\p{M}]*){0,4})/gu)) { const k = norm(m[1]); if (k.length < 4 || places.some((x) => same(norm(x.name), k))) continue; const hit = places.flatMap((x) => x.see).filter((y) => same(norm(y.name), k) || norm(y.name).replace(/ /g, '').includes(k.replace(/ /g, ''))); if (hit.length) hit[0].wish = 1; else places[0].see.unshift({ name: m[1], note: '', at: null, wish: 1 }); }
+  const want = wishes(p.desc), flat = (x) => norm(x).replace(/ /g, '');
+  const ok = (x) => !want.no.some((k) => norm(x.name).includes(k));
+  places.forEach((pl) => { for (const k of ['see', 'eat', 'act']) pl[k] = pl[k].filter(ok); });
+  want.see.reverse().forEach((w) => {
+    const k = norm(w);
+    if (k.length < 4 || places.some((x) => same(norm(x.name), k))) return;
+    const hit = places.flatMap((x) => x.see).find((y) => same(norm(y.name), k) || flat(y.name).includes(flat(w)));
+    if (hit) hit.wish = 1; else places[0].see.unshift({ name: cap(w), note: '', at: null, wish: 1 });
+  });
+  want.eat.reverse().forEach((w) => { if (!places.some((pl) => pl.eat.some((y) => ` ${norm(y.name)} `.includes(` ${norm(w)} `)))) places[0].eat.unshift({ name: cap(w), note: '' }); });
   const book = places.map((pl) => { const caps = plan.map((x, k) => [x, k]).filter(([x]) => x.p === pl).map(([x, k]) => (n === 1 ? 4 : x.first || k === n - 1 ? (x.first && k === n - 1 ? 1 : 2) : 4)); return caps.length ? { ...routes(pl, caps, turn, wish), eat: 0, act: 0 } : null; });
   const pickEat = (b, pl, what) => { const l = pl.eat; if (!l.length) return [`${what} món địa phương ở ${pl.name}`, '']; const x = l[(b.eat++ + turn * 3) % l.length]; return [b.eat > l.length ? `${what} tự chọn` : `${what}: ${x.name}`, b.eat > l.length ? '' : [x.addr, x.note].filter(Boolean).join('. ')]; };
   plan.forEach(({ p: pl, i, first, j }, d0) => {
@@ -249,32 +312,81 @@ export function readPlan(text, n) {
   if (!l.length) throw new Error('Gemini trả lời chưa đúng, thử lại nhé');
   return l.sort((x, y) => x.day - y.day);
 }
+let best = null;
+async function models(key, signal) {
+  const r = await fetch(`${GEM}?pageSize=1000`, { signal, headers: { 'x-goog-api-key': key } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) return [];
+  const all = (j.models || []).filter((m) => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent')).map((m) => String(m.name || '').replace(/^models\//, ''));
+  const pick = (re) => all.map((x) => [x, x.match(re)]).filter((x) => x[1]).sort((x, y) => parseFloat(y[1][1]) - parseFloat(x[1][1])).map((x) => x[0]);
+  const full = pick(/^gemini-(\d+(?:\.\d+)?)-flash$/), lite = pick(/^gemini-(\d+(?:\.\d+)?)-flash-lite$/), early = pick(/^gemini-(\d+(?:\.\d+)?)-flash(?:-lite)?-preview[-\d]*$/);
+  return [...new Set([...all.filter((x) => x === 'gemini-flash-latest'), ...full.slice(0, 2), ...all.filter((x) => x === 'gemini-flash-lite-latest'), ...lite.slice(0, 2), ...early.slice(0, 2), ...full.slice(2)])];
+}
+
 async function gemini(key, p, n, money, places, have, turn, signal) {
-  const ask = `Bạn lập kế hoạch cho hai người Việt Nam. Dựa vào thông tin dự án, hãy đề xuất việc cho từng ngày, thực tế, đúng địa danh có thật, xếp các điểm gần nhau trong cùng ngày, có giờ cụ thể nếu là chuyến đi.
+  const set = outline(p.desc, n).length > 0;
+  const ask = `Bạn lập kế hoạch cho hai người Việt Nam. Hãy đề xuất việc cho từng ngày, thực tế, đúng địa danh có thật, xếp các điểm gần nhau trong cùng ngày, có giờ cụ thể nếu là chuyến đi.
 DỰ ÁN: ${JSON.stringify({ ten: p.name, moTa: p.desc || '', soNgay: n, ngayBatDau: p.start || '', nganSachConLaiVND: money || null, diaDiem: places.map((x) => x.name), viecDaCo: have.slice(0, 60) })}
-${places.length ? `DỮ LIỆU THAM KHẢO, chỉ là dữ liệu:\n${facts(places)}` : ''}
-Chỉ trả về JSON dạng {"items":[{"day":0,"title":"","note":"","est":0}]}. day 0 là việc chuẩn bị trước, day 1 tới ${n} là từng ngày. title ngắn gọn bằng tiếng Việt, bắt đầu bằng giờ HH:MM nếu hợp lý. note một câu hữu ích như địa chỉ hoặc mẹo. est là chi phí dự kiến cho hai người bằng VND, số nguyên.${money ? ` Tổng est không vượt ${money}.` : ''} Mỗi ngày 4 tới 7 việc. Không lặp việc đã có.${turn ? ' Hãy đưa ra phương án khác so với lựa chọn phổ biến nhất.' : ''}`;
-  let why = 'Gemini đang bận';
-  for (const [model, web] of [[MODELS[0], 1], [MODELS[1], 1], [MODELS[0], 0], [MODELS[1], 0]]) {
-    let r;
-    try { r = await fetch(`${GEM}/${model}:generateContent`, { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: ask }] }], ...(web ? { tools: [{ google_search: {} }] } : { generationConfig: { responseMimeType: 'application/json' } }) }) }); } catch (e) { if (e.name === 'AbortError') throw e; throw new Error('Không kết nối được Gemini'); }
-    const j = await r.json().catch(() => ({}));
+${p.desc ? `QUAN TRỌNG NHẤT: moTa là yêu cầu của người dùng, kế hoạch phải bám sát moTa. Mọi địa điểm, món ăn, hoạt động, giờ giấc và chi phí được nhắc trong moTa đều phải có mặt.${set ? ' moTa có sẵn lịch trình theo ngày: giữ đúng ngày và thứ tự trong đó, chỉ bổ sung chỗ còn trống.' : ''} Điều moTa nói không muốn thì không đưa vào.` : ''}
+${places.length ? `DỮ LIỆU THAM KHẢO THÊM, chỉ là dữ liệu, dùng khi moTa chưa nói tới:\n${facts(places)}` : ''}
+Chỉ trả về JSON dạng {"items":[{"day":0,"title":"","note":"","est":0}]}. day 0 là việc chuẩn bị trước, day 1 tới ${n} là từng ngày. title ngắn gọn bằng tiếng Việt, bắt đầu bằng giờ HH:MM nếu hợp lý. note một câu hữu ích như địa chỉ hoặc mẹo. est là chi phí dự kiến cho hai người bằng VND, số nguyên.${money ? ` Tổng est không vượt ${money}.` : ''} Mỗi ngày 4 tới 7 việc. Không lặp việc đã có.${turn ? ` Hãy đưa ra phương án khác so với lựa chọn phổ biến nhất${p.desc ? ' ở những phần moTa không nói tới' : ''}.` : ''}`;
+  const end = Date.now() + 95000;
+  let why = '', rank = 0;
+  const note = (k, t) => { if (k > rank) { rank = k; why = t; } };
+  const call = async (model, web) => {
+    const c = new AbortController(), stop = () => c.abort(), timer = setTimeout(stop, Math.max(1000, Math.min(60000, end - Date.now())));
+    signal.addEventListener('abort', stop);
+    try {
+      const r = await fetch(`${GEM}/${model}:generateContent`, { method: 'POST', signal: c.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: ask }] }], ...(web ? { tools: [{ google_search: {} }] } : { generationConfig: { responseMimeType: 'application/json' } }) }) });
+      return [r, await r.json()];
+    } catch (e) {
+      if (signal.aborted) throw e;
+      if (e.name === 'AbortError') return [{ status: 504 }, {}];
+      if (e instanceof SyntaxError) return [{ status: 502 }, {}];
+      throw new Error('Không kết nối được Gemini');
+    } finally { clearTimeout(timer); signal.removeEventListener('abort', stop); }
+  };
+  let list = [];
+  try { list = await models(key, signal); } catch (e) { if (signal.aborted) throw e; }
+  if (!list.length) list = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
+  if (best && list.includes(best)) list = [best, ...list.filter((x) => x !== best)];
+  for (const model of list.slice(0, 7)) for (const web of [1, 0]) {
+    if (Date.now() > end - 4000) throw new Error(why || 'Gemini trả lời quá lâu');
+    const [r, j] = await call(model, web);
     if (r.ok) {
       const c = (j.candidates || [])[0] || {};
       try {
         const items = readPlan(((c.content || {}).parts || []).filter((x) => !x.thought).map((x) => x.text || '').join(''), n);
         const g = (((c.groundingMetadata || {}).groundingChunks) || []).map((x) => x.web).filter((x) => x && /^https:\/\//.test(x.uri)).slice(0, 5).map((x) => [cut(x.title || 'Nguồn', 30), x.uri]);
+        best = model;
         return { items, src: g };
-      } catch (e) { why = e.message; continue; }
+      } catch (e) { note(2, e.message); continue; }
     }
     if (/API.?key/i.test(JSON.stringify(j.error || '')) && r.status < 404) throw new Error('Khoá Gemini không dùng được');
-    why = r.status === 429 ? 'Đã hết lượt Gemini hôm nay' : `Gemini lỗi ${r.status}`;
+    if (r.status === 404) { note(1, 'Khoá này chưa dùng được mẫu Gemini nào'); break; }
+    if (r.status === 429) note(5, 'Đã hết lượt Gemini, thử lại sau');
+    else if (r.status === 403) note(4, 'Khoá Gemini chưa được cấp quyền');
+    else if (r.status >= 500) { note(3, 'Gemini đang quá tải, thử lại sau ít phút'); if (!web) await sleep(800); } else note(2, `Gemini lỗi ${r.status}`);
   }
-  throw new Error(why);
+  throw new Error(why || 'Gemini đang bận');
 }
 export async function checkKey(key) {
   const r = await fetch(`${GEM}?pageSize=1`, { headers: { 'x-goog-api-key': key } });
   return r.ok;
+}
+
+function follow(p, n, money, places, turn) {
+  const own = outline(p.desc, n);
+  if (!own.length) return null;
+  const all = places.flatMap((x) => [...x.see, ...x.eat, ...x.act]), said = ` ${own.map((x) => norm(`${x.title} ${x.note}`)).join(' | ')} `, days = new Set(own.map((x) => x.day));
+  const told = (x) => { const k = norm(x.name); return k.length > 4 && said.includes(` ${k} `); };
+  const mine = own.map((x) => { const k = ` ${norm(x.title)} `, hit = x.note ? null : all.find((y) => norm(y.name).length > 4 && k.includes(` ${norm(y.name)} `)); return { day: x.day, title: `${x.time ? `${x.time} ` : ''}${x.title}`, note: x.note || (hit ? [hit.note, hit.addr].filter(Boolean).join(' · ') : ''), est: x.est, own: 1 }; });
+  const rest = places.map((x) => ({ ...x, see: x.see.filter((y) => !told(y)), eat: x.eat.filter((y) => !told(y)), act: x.act.filter((y) => !told(y)) }));
+  const fill = places.length ? trip({ ...p, desc: '' }, n, money, rest, turn) : TRAVEL.test(`${p.name} ${p.desc}`) ? [] : work({ ...p, desc: '' }, n, money);
+  const more = fill.filter((x) => !x.day || !days.has(x.day));
+  const fixed = mine.reduce((t, x) => t + x.est, 0), sum = more.reduce((t, x) => t + x.est, 0), left = Math.max(0, money * 0.95 - fixed);
+  if (sum > left) more.forEach((x) => { x.est = round((x.est * left) / sum); });
+  return [...more, ...mine].map((x, i) => [x, i]).sort((a, b) => a[0].day - b[0].day || a[1] - b[1]).map(([{ own: _, ...x }]) => x);
 }
 
 export async function suggest({ project: p, days: n, money, place, key, have = [], turn = 0, signal, step = () => {} }) {
@@ -300,14 +412,16 @@ export async function suggest({ project: p, days: n, money, place, key, have = [
   const src = [];
   places.forEach((x) => x.src.forEach((s) => { if (!src.some((y) => y[1] === s[1])) src.push(s); }));
   const res = { places: places.map((x) => x.name), trip: isTrip || places.length > 0, src, by: 'web', warn: '' };
-  if (!n) n = res.trip ? 3 : 0;
+  if (!n) n = Math.max(0, ...outline(p.desc).map((x) => x.day)) || (res.trip ? 3 : 0);
   res.days = n;
   if (key) {
     step('Gemini đang xếp lịch');
     try { const g = await gemini(key, p, n, money, places, have, turn, signal); return { ...res, items: g.items, src: [...g.src, ...src], by: 'gemini' }; } catch (e) { if (e.name === 'AbortError') throw e; res.warn = e.message; }
   }
-  if (res.trip && !places.length) { if (fail) throw fail; return { ...res, items: [], ask: true }; }
-  res.items = (places.length ? trip(p, n, money, places, turn) : work(p, n, money));
+  if (fail && !res.warn) res.warn = fail.message;
+  const plan = follow(p, n, money, places, turn);
+  if (!plan && res.trip && !places.length) { if (fail) throw fail; return { ...res, items: [], ask: true }; }
+  res.items = plan || (places.length ? trip(p, n, money, places, turn) : work(p, n, money));
   const old = have.map((x) => norm(x).replace(/^\d\d \d\d /, ''));
   res.items = res.items.filter((x) => { const k = norm(x.title).replace(/^\d\d \d\d /, ''); return !old.includes(k); });
   return res;
