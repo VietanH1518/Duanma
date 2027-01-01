@@ -7,7 +7,7 @@ import { CAT_BODY } from './cat.js';
 import { cat } from './acts.js';
 import { suggest, daysFrom, outline } from './plan.js';
 import { checkKey } from './gem.js';
-import { BOT, paintTag, isAsk, thread, answer } from './matcha.js';
+import { BOT, DEF, TONE, SIZE, pack, nearby, paintTag, isAsk, thread, answer } from './matcha.js';
 import { ROOMS, ROOM, SCENE, HOME, HOME_ITEMS, HOME_CATS, HOME_OPT, ROOM_CATS, homeKey, homeOn, homeThumb, homePreview, mountDefs, drawRoom, setActor } from './rooms.js';
 
 const APP = 'Duanma';
@@ -1004,7 +1004,7 @@ function renderMsg(m, mine, cont, seen, last, near) {
     else if (!(a && a.wait) && (a || Date.now() - m.ts > 90000) && Date.now() - m.ts < 864e5) meta += `<div class="meta"><button class="link" data-ask="${m.id}">Hỏi Matcha</button></div>`;
   }
   if (isPinned(m.id)) meta = `<div class="meta pinned">📌 Đã ghim</div>${meta}`;
-  return `<div class="${cls}" data-mid="${m.id}">${bot && !cont ? '<div class="bot-name">🍵 Matcha</div>' : ''}${quote}${inner}${reacts}${meta}</div>`;
+  return `<div class="${cls}" data-mid="${m.id}">${bot && !cont ? '<button class="bot-name" data-botset="1">🍵 Matcha</button>' : ''}${quote}${inner}${reacts}${meta}</div>`;
 }
 
 const msgPreview = (m) => (m.deleted ? 'Đã thu hồi' : m.type === 'poll' ? '📊 ' + ((m.poll && m.poll.q) || '') : m.type === 'image' ? '📷 Ảnh' : m.type === 'sticker' ? 'Sticker' : m.type === 'audio' ? '🎤 Tin nhắn thoại' : m.type === 'gif' ? 'GIF' : (m.text || '').slice(0, 80));
@@ -1078,6 +1078,7 @@ function bindComposer() {
     const ak = e.target.closest('[data-ask]');
     if (ak) return askMatcha(ak.dataset.ask);
     if (e.target.closest('[data-gkey]')) return geminiForm();
+    if (e.target.closest('[data-botset]')) return matchaForm();
     const rb = e.target.closest('[data-rep]');
     if (rb) return setReply(rb.dataset.rep);
     const msgEl = e.target.closest('[data-mid]');
@@ -1126,7 +1127,8 @@ async function askMatcha(id) {
   const c = new AbortController(), timer = setTimeout(() => c.abort(), 75000);
   try {
     const photo = async (x) => { const b = await (await fetch(await getImageUrl(x.img.path))).blob(); return { mimeType: b.type || 'image/jpeg', data: await blobToB64(b) }; };
-    const r = await answer({ key: S.prefs.geminiKey, line: thread(m, index, all), photo, signal: c.signal });
+    const line = thread(m, index, all), cfg = S.prefs.matcha || {};
+    const r = await answer({ key: S.prefs.geminiKey, line, photo, signal: c.signal, cfg, recent: nearby(m, line, all, cfg.read), nameOf });
     S.asks.delete(id);
     const now = allMessages().find((x) => x.id === id);
     if (!now || now.deleted) return show();
@@ -2139,6 +2141,47 @@ function planProject(pid) {
       toast(`Đã thêm ${list.length} việc`);
     };
     go();
+  });
+}
+
+function matchaForm() {
+  const v = { ...DEF, ...(S.prefs.matcha || {}) };
+  const seg = (k, l) => `<div class="seg" data-seg="${k}">${l.map(([x, n]) => `<button data-v="${x}" class="${String(v[k]) === String(x) ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  openSheet(`<h3>Trợ lý Matcha</h3>
+    <label class="field"><span>Điều Matcha nên biết</span><textarea class="input" id="ma" rows="4" maxlength="2000" placeholder="Hai người làm chung văn phòng ở Hà Nội, một người không ăn được hải sản">${esc(v.about)}</textarea></label>
+    <div class="field"><span>Giọng nói</span>${seg('tone', Object.entries(TONE).map(([k, x]) => [k, x[0]]))}</div>
+    <div class="field"><span>Độ dài câu trả lời</span>${seg('size', Object.entries(SIZE).map(([k, x]) => [k, x[0]]))}</div>
+    <div class="row"><label class="field"><span>Matcha xưng</span><input class="input" id="ms" maxlength="20" placeholder="${DEF.self}" value="${esc(v.self)}" autocapitalize="off" autocomplete="off"></label><label class="field"><span>Gọi hai bạn là</span><input class="input" id="my" maxlength="20" placeholder="${DEF.you}" value="${esc(v.you)}" autocapitalize="off" autocomplete="off"></label></div>
+    <label class="field"><span>Yêu cầu khi trả lời</span><textarea class="input" id="mr" rows="3" maxlength="1000" placeholder="Luôn đưa ra ba lựa chọn kèm giá tiền">${esc(v.rule)}</textarea></label>
+    <div class="field"><span>Đọc tin nhắn gần đây để hiểu chuyện</span>${seg('read', [[0, 'Không'], [10, '10 tin'], [30, '30 tin']])}</div>
+    <div class="field"><span>Hỏi thử</span><div class="bot-try"><input class="input" id="mq" maxlength="300" value="Hôm nay ăn gì?" autocomplete="off"><button class="btn ghost" id="mt">Hỏi</button></div><div class="bot-out hidden" id="mo"></div></div>
+    <div class="err" id="err"></div>
+    <div class="actions"><button class="btn ghost" id="cancel">Huỷ</button><button class="btn" id="save">Lưu</button></div>`, (sh, close) => {
+    const val = () => pack({ ...v, about: $('#ma', sh).value.trim(), rule: $('#mr', sh).value.trim(), self: $('#ms', sh).value.trim(), you: $('#my', sh).value.trim() });
+    $$('[data-seg]', sh).forEach((g) => { g.onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; v[g.dataset.seg] = g.dataset.seg === 'read' ? +b.dataset.v : b.dataset.v; $$('button', g).forEach((x) => x.classList.toggle('on', x === b)); }; });
+    $('#cancel', sh).onclick = close;
+    $('#mt', sh).onclick = async () => {
+      const q = $('#mq', sh).value.trim(), out = $('#mo', sh), b = $('#mt', sh);
+      if (!q) return;
+      out.classList.remove('hidden');
+      if (!S.prefs.geminiKey) { out.textContent = 'Matcha cần khoá Gemini'; return; }
+      b.disabled = true; out.innerHTML = '<div class="typing"><i></i><i></i><i></i></div>';
+      const c = new AbortController(), timer = setTimeout(() => c.abort(), 75000), m = { id: 'try', from: S.me, type: 'text', text: q, ts: Date.now() }, cfg = val();
+      try { const r = await answer({ key: S.prefs.geminiKey, line: [m], signal: c.signal, cfg, recent: nearby(m, [m], allMessages(), cfg.read), nameOf }); out.textContent = r.text; } catch (e) { out.textContent = c.signal.aborted ? 'Gemini trả lời quá lâu, thử lại nhé' : e.message; }
+      clearTimeout(timer); b.disabled = false;
+      if (out.isConnected) out.scrollIntoView({ block: 'nearest' });
+    };
+    $('#save', sh).onclick = async () => {
+      const x = val(), b = $('#save', sh);
+      b.disabled = true;
+      try {
+        S.prefs = await S.store.update('prefs.json', (p) => { if (Object.keys(x).length) p.matcha = x; else delete p.matcha; return p; }, {}, `${nameOf(S.me)} cập nhật cài đặt`);
+        S.prefsSha = S.store.files.get('prefs.json');
+        close();
+        toast('Đã lưu cài đặt Matcha');
+        renderAll();
+      } catch (e) { b.disabled = false; $('#err', sh).textContent = e.message; }
+    };
   });
 }
 
@@ -4921,7 +4964,8 @@ function renderSettings() {
         <div class="seg" style="width:190px" id="theme">${[['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']].map(([k, n]) => `<button data-t="${k}" class="${theme === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
       <button class="set-item" data-a="petrates"><div class="lbl">Tốc độ thú cưng</div></button>
       <button class="set-item" data-a="giphy"><div class="lbl">GIF trên mạng<small>${S.prefs.giphyKey ? 'Đã có khoá GIPHY' : 'Chưa có khoá GIPHY'}</small></div></button>
-      <button class="set-item" data-a="gemini"><div class="lbl">Matcha và đề xuất dự án<small>${S.prefs.geminiKey ? 'Đã có khoá Gemini' : 'Chưa có khoá Gemini'}</small></div></button>
+      <button class="set-item" data-a="matcha"><div class="lbl">Trợ lý Matcha<small>${TONE[(S.prefs.matcha || {}).tone || DEF.tone][0]} · ${SIZE[(S.prefs.matcha || {}).size || DEF.size][0]}</small></div></button>
+      <button class="set-item" data-a="gemini"><div class="lbl">Khoá Gemini<small>${S.prefs.geminiKey ? 'Đã có khoá Gemini' : 'Chưa có khoá Gemini'}</small></div></button>
       <div class="set-item"><div class="lbl">Nhắc việc mỗi ngày</div>
         ${remOn() ? `<input class="input rem-time" id="remt" type="time" value="${esc(remTime())}">` : ''}
         <div class="seg" style="width:110px" id="remon">${[[0, 'Tắt'], [1, 'Bật']].map(([k, n]) => `<button data-r="${k}" class="${+remOn() === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
@@ -4941,7 +4985,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 3.6</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 3.7</p>
   </div></div>`;
   const pr = $('#petrem');
   if (pr) pr.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) { LS.set('petRemind', +b.dataset.r); syncReminders(); renderSettings(); } };
@@ -4963,6 +5007,7 @@ function renderSettings() {
     if (act === 'names') namesForm();
     if (act === 'giphy') giphyForm();
     if (act === 'gemini') geminiForm();
+    if (act === 'matcha') matchaForm();
     if (act === 'petrates') petRatesForm();
     if (act === 'bgnotif') {
       if (LS.get('notifAsked')) await BG.openNotificationSettings().catch(() => {});

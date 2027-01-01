@@ -15,6 +15,7 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - GIF: tìm trên GIPHY, lưu GIF yêu thích, tải GIF từ máy
 - Hơn 1.000 emoji chia theo nhóm, nhớ các emoji dùng gần đây, thả cảm xúc bằng emoji bất kỳ
 - Trợ lý Matcha: thêm @matcha vào tin nhắn để hỏi, bấm Trả lời dưới câu của Matcha để hỏi tiếp, cả hai người đều thấy câu trả lời. Cần khoá Gemini trong Cài đặt
+- Cài đặt Matcha: điều nên biết, giọng nói, độ dài, cách xưng hô, yêu cầu riêng, đọc tin nhắn gần đây, hỏi thử trước khi lưu
 - Trạng thái đã xem, đếm tin chưa đọc
 
 **Dự án**

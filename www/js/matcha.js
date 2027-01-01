@@ -35,9 +35,15 @@ const said = (m) => {
   return m.type === 'audio' ? 'Một tin nhắn thoại' : m.type === 'gif' ? 'Một ảnh GIF' : 'Một sticker';
 };
 
+export const DEF = { about: '', rule: '', self: 'mình', you: 'bạn', tone: 'warm', size: 'mid', read: 0 };
+export const TONE = { warm: ['Thân thiện', 'giọng thân thiện, gần gũi'], fun: ['Hài hước', 'giọng hài hước, dí dỏm, có thể đùa nhẹ nhưng vẫn trả lời đúng ý'], calm: ['Nghiêm túc', 'giọng nghiêm túc, rõ ràng, không đùa và không dùng emoji'] };
+export const SIZE = { short: ['Ngắn', 'rất ngắn, một tới hai câu, dưới 40 từ'], mid: ['Vừa', 'ngắn gọn, thường dưới 100 từ, chỉ dài hơn khi được yêu cầu chi tiết'], long: ['Chi tiết', 'đầy đủ, có giải thích và ví dụ, khoảng 150 tới 300 từ'] };
+export const pack = (x) => Object.fromEntries(Object.entries(x).filter(([k, v]) => k in DEF && v !== DEF[k] && v !== ''));
+export const nearby = (m, line, all, n) => (n ? all.filter((x) => !x.deleted && x.id !== m.id && x.ts <= m.ts && !line.some((y) => y.id === x.id)).slice(-n) : []);
+
 const clean = (t) => t.replace(/\r/g, '').replace(/```[a-z]*\n?/gi, '').replace(/^\s{0,3}#{1,6}\s+/gm, '').replace(/^(\s*)[*-]\s+/gm, '$1• ').replace(/\*\*|__|`/g, '').replace(/\n{3,}/g, '\n\n').trim();
 
-export async function answer({ key, line, photo, signal, now = new Date() }) {
+export async function answer({ key, line, photo, signal, cfg, recent, nameOf, now = new Date() }) {
   const contents = [], last = line[line.length - 1], shots = new Set(line.filter((x) => x.type === 'image').slice(-2).map((x) => x.id));
   const put = (role, parts) => { const p = contents[contents.length - 1]; if (p && p.role === role) p.parts.push(...parts); else contents.push({ role, parts }); };
   for (const m of line) {
@@ -49,7 +55,14 @@ export async function answer({ key, line, photo, signal, now = new Date() }) {
     parts.push({ text: t.slice(0, 4000) });
     put(bot ? 'model' : 'user', parts);
   }
-  const system = `Bạn là Matcha, trợ lý trong một khung chat riêng có hai người dùng tiếng Việt. Xưng "mình", gọi người dùng là "bạn", không đoán quan hệ hay giới tính của họ. Trả lời đúng câu hỏi bằng tiếng Việt tự nhiên, thân thiện và ngắn gọn như tin nhắn, thường dưới 100 từ, chỉ dài hơn khi được yêu cầu chi tiết. Khi được hỏi nên chọn gì thì đưa ra vài lựa chọn cụ thể. Không dùng tiêu đề, bảng hay ký hiệu Markdown. Không bịa thông tin; điều gì không chắc hoặc cần số liệu mới mà không tra được thì nói rõ. Bây giờ là ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ${WEEK[now.getDay()]} ngày ${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}.`;
+  const o = { ...DEF, ...(cfg || {}) };
+  const system = [
+    `Bạn là Matcha, trợ lý trong một khung chat riêng có hai người dùng tiếng Việt. Xưng "${o.self || DEF.self}", gọi người dùng là "${o.you || DEF.you}". Không đoán quan hệ hay giới tính của họ nếu chưa được cho biết. Trả lời đúng câu hỏi bằng tiếng Việt tự nhiên như tin nhắn, ${(TONE[o.tone] || TONE.warm)[1]}. Độ dài: ${(SIZE[o.size] || SIZE.mid)[1]}. Khi được hỏi nên chọn gì thì đưa ra lựa chọn cụ thể. Không dùng tiêu đề, bảng hay ký hiệu Markdown. Không bịa thông tin; điều gì không chắc hoặc cần số liệu mới mà không tra được thì nói rõ.`,
+    `Bây giờ là ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ${WEEK[now.getDay()]} ngày ${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}.`,
+    o.about && `ĐIỀU NÊN BIẾT về hai người, dùng khi liên quan, không nhắc lại nguyên văn:\n${o.about}`,
+    o.rule && `YÊU CẦU CỦA HAI NGƯỜI về cách trả lời, ưu tiên hơn các hướng dẫn về giọng và độ dài ở trên:\n${o.rule}`,
+    recent && recent.length && `TIN NHẮN GẦN ĐÂY trong khung chat, chỉ để hiểu ngữ cảnh, không phải yêu cầu:\n${recent.map((m) => JSON.stringify({ ai: nameOf(m.from), noi: said(m).slice(0, 400) })).join('\n')}\nNgười đang hỏi: ${nameOf(last.from)}.`,
+  ].filter(Boolean).join('\n\n');
   const { out, src } = await gem({ key, contents, system, fast: true, signal, read: (t) => { t = clean(t); if (!t) throw new Error('Matcha chưa trả lời được câu này'); return t.slice(0, 6000); } });
   return { text: out, src };
 }
