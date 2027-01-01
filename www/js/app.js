@@ -4880,7 +4880,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 3.4</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 3.5</p>
   </div></div>`;
   const pr = $('#petrem');
   if (pr) pr.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) { LS.set('petRemind', +b.dataset.r); syncReminders(); renderSettings(); } };

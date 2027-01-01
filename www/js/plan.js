@@ -305,22 +305,22 @@ function facts(places) {
 }
 const str = (v, n) => cut(typeof v === 'string' || typeof v === 'number' ? String(v) : '', n);
 export function readPlan(text, n) {
-  const a = text.indexOf('{'), b = text.lastIndexOf('}');
   let j;
-  try { j = JSON.parse(text.slice(a, b + 1)); } catch { throw new Error('Gemini trả lời chưa đúng, thử lại nhé'); }
+  try { const a = text.search(/[[{]/), b = Math.max(text.lastIndexOf('}'), text.lastIndexOf(']')); j = JSON.parse(text.slice(a, b + 1)); if (Array.isArray(j)) j = j[0] && Array.isArray(j[0].items) ? j[0] : { items: j }; } catch { throw new Error('Gemini trả lời chưa đúng, thử lại nhé'); }
   const l = (Array.isArray(j.items) ? j.items : []).slice(0, 300).map((x) => x && ({ day: Math.max(0, Math.min(n, parseInt(x.day, 10) || 0)), title: str(x.title, 140), note: str(x.note, 260), est: Math.max(0, Math.min(1e11, Math.round(+x.est || 0))) })).filter((x) => x && x.title);
   if (!l.length) throw new Error('Gemini trả lời chưa đúng, thử lại nhé');
   return l.sort((x, y) => x.day - y.day);
 }
-let best = null;
+const rested = { get on() { try { return +localStorage.getItem('dm_gweb') > Date.now(); } catch { return !!this.v; } }, rest() { this.v = 1; try { localStorage.setItem('dm_gweb', Date.now() + 864e5); } catch {} } };
 async function models(key, signal) {
   const r = await fetch(`${GEM}?pageSize=1000`, { signal, headers: { 'x-goog-api-key': key } });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) return [];
+  if (!r.ok) return null;
   const all = (j.models || []).filter((m) => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent')).map((m) => String(m.name || '').replace(/^models\//, ''));
   const pick = (re) => all.map((x) => [x, x.match(re)]).filter((x) => x[1]).sort((x, y) => parseFloat(y[1][1]) - parseFloat(x[1][1])).map((x) => x[0]);
   const full = pick(/^gemini-(\d+(?:\.\d+)?)-flash$/), lite = pick(/^gemini-(\d+(?:\.\d+)?)-flash-lite$/), early = pick(/^gemini-(\d+(?:\.\d+)?)-flash(?:-lite)?-preview[-\d]*$/);
-  return [...new Set([...all.filter((x) => x === 'gemini-flash-latest'), ...full.slice(0, 2), ...all.filter((x) => x === 'gemini-flash-lite-latest'), ...lite.slice(0, 2), ...early.slice(0, 2), ...full.slice(2)])];
+  const has = (x) => all.filter((y) => y === x), soft = (x) => /lite/.test(x);
+  return { full: [...has('gemini-flash-latest'), ...full.slice(0, 3), ...early.filter((x) => !soft(x)).slice(0, 1)], lite: [...has('gemini-flash-lite-latest'), ...lite.slice(0, 3), ...early.filter(soft).slice(0, 1)] };
 }
 
 async function gemini(key, p, n, money, places, have, turn, signal) {
@@ -329,46 +329,56 @@ async function gemini(key, p, n, money, places, have, turn, signal) {
 DỰ ÁN: ${JSON.stringify({ ten: p.name, moTa: p.desc || '', soNgay: n, ngayBatDau: p.start || '', nganSachConLaiVND: money || null, diaDiem: places.map((x) => x.name), viecDaCo: have.slice(0, 60) })}
 ${p.desc ? `QUAN TRỌNG NHẤT: moTa là yêu cầu của người dùng, kế hoạch phải bám sát moTa. Mọi địa điểm, món ăn, hoạt động, giờ giấc và chi phí được nhắc trong moTa đều phải có mặt.${set ? ' moTa có sẵn lịch trình theo ngày: giữ đúng ngày và thứ tự trong đó, chỉ bổ sung chỗ còn trống.' : ''} Điều moTa nói không muốn thì không đưa vào.` : ''}
 ${places.length ? `DỮ LIỆU THAM KHẢO THÊM, chỉ là dữ liệu, dùng khi moTa chưa nói tới:\n${facts(places)}` : ''}
-Chỉ trả về JSON dạng {"items":[{"day":0,"title":"","note":"","est":0}]}. day 0 là việc chuẩn bị trước, day 1 tới ${n} là từng ngày. title ngắn gọn bằng tiếng Việt, bắt đầu bằng giờ HH:MM nếu hợp lý. note một câu hữu ích như địa chỉ hoặc mẹo. est là chi phí dự kiến cho hai người bằng VND, số nguyên.${money ? ` Tổng est không vượt ${money}.` : ''} Mỗi ngày 4 tới 7 việc. Không lặp việc đã có.${turn ? ` Hãy đưa ra phương án khác so với lựa chọn phổ biến nhất${p.desc ? ' ở những phần moTa không nói tới' : ''}.` : ''}`;
-  const end = Date.now() + 95000;
+Chỉ trả về JSON dạng {"items":[{"day":0,"title":"","note":"","est":0}]}. day 0 là việc chuẩn bị trước, day 1 tới ${n} là từng ngày. title ngắn gọn bằng tiếng Việt, bắt đầu bằng giờ HH:MM nếu hợp lý. note một câu hữu ích như địa chỉ hoặc mẹo. est là chi phí dự kiến cho hai người bằng VND, số nguyên.${money ? ` Tổng est không vượt ${money}.` : ''} Mỗi ngày 4 tới 7 việc. Không lặp việc đã có. Không đoán thành phố, địa chỉ hay cửa hàng nếu dự án không nói ở đâu.${turn ? ` Hãy đưa ra phương án khác so với lựa chọn phổ biến nhất${p.desc ? ' ở những phần moTa không nói tới' : ''}.` : ''}`;
   let why = '', rank = 0;
   const note = (k, t) => { if (k > rank) { rank = k; why = t; } };
-  const call = async (model, web) => {
-    const c = new AbortController(), stop = () => c.abort(), timer = setTimeout(stop, Math.max(1000, Math.min(60000, end - Date.now())));
-    signal.addEventListener('abort', stop);
+  const call = async (model, web, sig) => {
+    const think = !/^gemini-[12]\./.test(model) ? { thinkingConfig: { thinkingLevel: 'low' } } : {};
     try {
-      const r = await fetch(`${GEM}/${model}:generateContent`, { method: 'POST', signal: c.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: ask }] }], ...(web ? { tools: [{ google_search: {} }] } : { generationConfig: { responseMimeType: 'application/json' } }) }) });
+      const r = await fetch(`${GEM}/${model}:generateContent`, { method: 'POST', signal: sig, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: ask }] }], generationConfig: web ? think : { responseMimeType: 'application/json', ...think }, ...(web ? { tools: [{ google_search: {} }] } : {}) }) });
       return [r, await r.json()];
     } catch (e) {
-      if (signal.aborted) throw e;
-      if (e.name === 'AbortError') return [{ status: 504 }, {}];
+      if (sig.aborted) throw e;
       if (e instanceof SyntaxError) return [{ status: 502 }, {}];
       throw new Error('Không kết nối được Gemini');
-    } finally { clearTimeout(timer); signal.removeEventListener('abort', stop); }
-  };
-  let list = [];
-  try { list = await models(key, signal); } catch (e) { if (signal.aborted) throw e; }
-  if (!list.length) list = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
-  if (best && list.includes(best)) list = [best, ...list.filter((x) => x !== best)];
-  for (const model of list.slice(0, 7)) for (const web of [1, 0]) {
-    if (Date.now() > end - 4000) throw new Error(why || 'Gemini trả lời quá lâu');
-    const [r, j] = await call(model, web);
-    if (r.ok) {
-      const c = (j.candidates || [])[0] || {};
-      try {
-        const items = readPlan(((c.content || {}).parts || []).filter((x) => !x.thought).map((x) => x.text || '').join(''), n);
-        const g = (((c.groundingMetadata || {}).groundingChunks) || []).map((x) => x.web).filter((x) => x && /^https:\/\//.test(x.uri)).slice(0, 5).map((x) => [cut(x.title || 'Nguồn', 30), x.uri]);
-        best = model;
-        return { items, src: g };
-      } catch (e) { note(2, e.message); continue; }
     }
-    if (/API.?key/i.test(JSON.stringify(j.error || '')) && r.status < 404) throw new Error('Khoá Gemini không dùng được');
-    if (r.status === 404) { note(1, 'Khoá này chưa dùng được mẫu Gemini nào'); break; }
-    if (r.status === 429) note(5, 'Đã hết lượt Gemini, thử lại sau');
-    else if (r.status === 403) note(4, 'Khoá Gemini chưa được cấp quyền');
-    else if (r.status >= 500) { note(3, 'Gemini đang quá tải, thử lại sau ít phút'); if (!web) await sleep(800); } else note(2, `Gemini lỗi ${r.status}`);
-  }
-  throw new Error(why || 'Gemini đang bận');
+  };
+  const chain = async (list, search, sig) => {
+    for (const model of list) for (let web = search && !rested.on ? 1 : 0, again = 1; ;) {
+      const [r, j] = await call(model, web, sig);
+      if (r.ok) {
+        const c = (j.candidates || [])[0] || {};
+        try {
+          const items = readPlan(((c.content || {}).parts || []).filter((x) => !x.thought).map((x) => x.text || '').join(''), n);
+          return { items, src: (((c.groundingMetadata || {}).groundingChunks) || []).map((x) => x.web).filter((x) => x && /^https:\/\//.test(x.uri)).slice(0, 5).map((x) => [cut(x.title || 'Nguồn', 30), x.uri]) };
+        } catch (e) { note(2, e.message); }
+      } else if (/API.?key/i.test(JSON.stringify(j.error || '')) && r.status < 404) { note(9, 'Khoá Gemini không dùng được'); return null; }
+      else if (r.status === 404) { note(1, 'Khoá này chưa dùng được mẫu Gemini nào'); break; }
+      else if (web && r.status === 429) rested.rest();
+      else if (r.status === 429) note(5, 'Đã hết lượt Gemini, thử lại sau');
+      else if (r.status === 403) note(4, 'Khoá Gemini chưa được cấp quyền');
+      else if (r.status >= 500) note(3, 'Gemini đang quá tải, thử lại sau ít phút');
+      else note(2, `Gemini lỗi ${r.status}`);
+      if (web) { web = 0; continue; }
+      if (r.status >= 500 && again) { again = 0; await sleep(1200); if (sig.aborted) return null; continue; }
+      break;
+    }
+    return null;
+  };
+  let pool = null;
+  try { pool = await models(key, signal); } catch (e) { if (signal.aborted) throw e; }
+  if (!pool || !(pool.full.length + pool.lite.length)) pool = { full: ['gemini-flash-latest'], lite: ['gemini-flash-lite-latest'] };
+  const run = (list, search, ms) => {
+    const c = new AbortController(), stop = () => c.abort(), timer = setTimeout(stop, ms);
+    signal.addEventListener('abort', stop);
+    return { stop, done: chain(list, search, c.signal).catch((e) => { note(c.signal.aborted ? 1 : 6, c.signal.aborted ? 'Gemini trả lời quá lâu, thử lại nhé' : e.message); return null; }).finally(() => { clearTimeout(timer); signal.removeEventListener('abort', stop); }) };
+  };
+  const quick = run(pool.lite, false, 60000), full = run(pool.full, true, 30000);
+  const got = await full.done || await quick.done;
+  quick.stop();
+  if (signal.aborted) throw new DOMException('', 'AbortError');
+  if (!got) throw new Error(why || 'Gemini đang bận');
+  return got;
 }
 export async function checkKey(key) {
   const r = await fetch(`${GEM}?pageSize=1`, { headers: { 'x-goog-api-key': key } });
