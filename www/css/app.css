@@ -880,3 +880,25 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .shop-seg { margin-bottom: 8px; }
 .shop-seg button { height: 34px; font-size: 13px; white-space: nowrap; }
 .p-castshadow { transition: opacity .3s; }
+
+.btn.plan-btn { background: var(--accent-soft); color: var(--accent); }
+.plan-wait { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 42px 0 34px; }
+.plan-wait i { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--accent-soft); border-top-color: var(--accent); animation: planspin .9s linear infinite; }
+@keyframes planspin { to { transform: rotate(1turn); } }
+.plan-err { text-align: center; color: var(--muted); padding: 14px 0 20px; }
+.plan-day { background: var(--surface); border-radius: 16px; margin: 8px 0 14px; overflow: hidden; }
+.plan-it { display: flex; gap: 12px; align-items: flex-start; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+.plan-it:last-child { border-bottom: 0; }
+.plan-it input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); }
+.plan-it span { flex: 1; min-width: 0; }
+.plan-it b { display: block; font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.plan-it small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; }
+.plan-it em { flex: none; font-style: normal; font-size: 13px; font-weight: 600; color: var(--muted); padding-top: 1px; }
+.plan-it:has(input:not(:checked)) span, .plan-it:has(input:not(:checked)) em { opacity: .45; }
+.plan-src { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 0 4px 10px; font-size: 12px; color: var(--muted); }
+.plan-src a, .plan-link { color: var(--accent); }
+.plan-link { display: inline-block; font-size: 14px; margin: 0 0 16px; }
+.plan-foot { position: sticky; bottom: calc(-18px - var(--safe-bottom)); background: var(--bg); padding: 8px 0 calc(var(--safe-bottom) + 18px); margin-bottom: calc(-18px - var(--safe-bottom)); }
+#pl-sum { text-align: center; font-size: 13px; font-weight: 600; color: var(--muted); }
+#pl-sum:empty { display: none; }
+#pl-sum.over { color: var(--danger); }

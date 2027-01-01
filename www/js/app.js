@@ -5,6 +5,7 @@ import { idbGet, idbSet, idbClear } from './cache.js';
 import { ITEMS, ITEM, SHOP_CATS, FIXED, wearOf, applyOutfit, thumbSvg, tint } from './wardrobe.js';
 import { CAT_BODY } from './cat.js';
 import { cat } from './acts.js';
+import { suggest, checkKey, daysFrom } from './plan.js';
 import { ROOMS, ROOM, SCENE, HOME, HOME_ITEMS, HOME_CATS, HOME_OPT, ROOM_CATS, homeKey, homeOn, homeThumb, homePreview, mountDefs, drawRoom, setActor } from './rooms.js';
 
 const APP = 'Duanma';
@@ -2008,6 +2009,100 @@ function projectForm(p) {
   });
 }
 
+function planProject(pid) {
+  const p = findProject(pid);
+  if (!p) return;
+  const st = { turn: 0, place: '', days: projDays(p) || daysFrom(`${p.name} ${p.desc || ''}`), res: null, off: new Set(), err: '', msg: '' };
+  let ctl = null;
+  openSheet(`<h3>Đề xuất cho ${esc(p.name)}</h3><div id="plan"></div>`, (sh, close) => {
+    const box = $('#plan', sh), alive = () => box.isConnected;
+    const left = () => { const q = findProject(pid) || p; return q.budget ? Math.max(0, q.budget - projStats(q).est) : 0; };
+    const keep = () => { const a = $('#pl-at', box), b = $('#pl-n', box); if (a) st.place = a.value.trim(); if (b) st.days = Math.max(0, Math.min(60, parseInt(b.value, 10) || 0)); };
+    const count = () => {
+      const on = st.res.items.filter((_, i) => !st.off.has(i)), sum = on.reduce((s, x) => s + (x.est || 0), 0), b = $('#pl-ok', box);
+      b.textContent = on.length ? `Thêm ${on.length} việc` : 'Chọn việc để thêm';
+      b.disabled = !on.length;
+      $('#pl-sum', box).textContent = sum ? `Dự kiến ${money(sum)}${left() ? ` · Ngân sách còn ${money(left())}` : ''}` : '';
+      $('#pl-sum', box).classList.toggle('over', !!left() && sum > left());
+    };
+    const paint = () => {
+      if (!alive()) return;
+      if (ctl) { box.innerHTML = `<div class="plan-wait"><i></i><b>${esc(st.msg || 'Đang chuẩn bị')}</b></div><div class="actions"><button class="btn ghost" data-x="stop">Huỷ</button></div>`; return; }
+      const r = st.res, trip = !r || r.trip || st.place;
+      const form = `<div class="row">${trip ? `<label class="field" style="flex:2"><span>Địa điểm</span><input class="input" id="pl-at" value="${esc(st.place || (r ? r.places.join(', ') : ''))}" placeholder="Đà Lạt" autocomplete="off"></label>` : ''}<label class="field" style="flex:1"><span>Số ngày</span><input class="input" id="pl-n" type="number" min="1" max="60" inputmode="numeric" value="${st.days || ''}"></label></div>`;
+      if (!r || !r.items.length) {
+        box.innerHTML = `${form}<div class="plan-err">${esc(st.err || (r && r.ask ? 'Bạn muốn đi đâu?' : 'Chưa có đề xuất mới'))}</div><div class="actions"><button class="btn ghost" data-x="close">Đóng</button><button class="btn" data-x="again">Đề xuất</button></div>`;
+        return;
+      }
+      const days = [...new Set(r.items.map((x) => x.day))], q = { ...p, days: st.days };
+      box.innerHTML = `${form}${days.map((d) => `<div class="day-head"><b>${st.days ? dayName(q, d) : 'Việc cần làm'}</b>${dayDate(q, d) ? `<span>${fmtDate(dayDate(q, d))}</span>` : ''}</div><div class="plan-day">${r.items.map((x, i) => (x.day !== d ? '' : `<label class="plan-it"><input type="checkbox" data-i="${i}" ${st.off.has(i) ? '' : 'checked'}><span><b>${esc(x.title)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span>${x.est ? `<em>${money(x.est)}</em>` : ''}</label>`)).join('')}</div>`).join('')}
+        ${r.src.length || r.by === 'gemini' ? `<div class="plan-src">${r.by === 'gemini' ? '<span>Gemini</span>' : ''}${r.src.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>` : ''}
+        <div class="plan-foot"><div id="pl-sum"></div><div class="actions"><button class="btn ghost" data-x="again">Đề xuất khác</button><button class="btn" id="pl-ok" data-x="add"></button></div></div>`;
+      count();
+    };
+    const go = async () => {
+      const c = ctl = new AbortController(), timer = setTimeout(() => { c.late = true; c.abort(); }, 120000);
+      st.err = ''; st.msg = '';
+      paint();
+      try {
+        const q = findProject(pid) || p;
+        const r = await suggest({ project: q, days: st.days, money: left(), place: st.place, key: S.prefs.geminiKey, have: (q.tasks || []).map((t) => t.title), turn: st.turn, signal: c.signal, step: (m) => { st.msg = m; const b = $('.plan-wait b', box); if (b) b.textContent = m; } });
+        if (ctl !== c) return;
+        st.res = r; st.off = new Set(); st.days = r.days;
+        if (r.warn) toast(r.warn, 4000);
+      } catch (e) {
+        if (ctl !== c) return;
+        st.res = null; st.err = c.late ? 'Mạng chậm quá, thử lại nhé' : e.message;
+      } finally { clearTimeout(timer); }
+      ctl = null;
+      if (alive()) { paint(); $('#overlay .sheet').scrollTop = 0; }
+    };
+    box.onchange = (e) => { const i = e.target.dataset.i; if (i == null) return; if (e.target.checked) st.off.delete(+i); else st.off.add(+i); count(); };
+    box.onclick = (e) => {
+      const b = e.target.closest('[data-x]');
+      if (!b) return;
+      const x = b.dataset.x;
+      if (x === 'close') return close();
+      if (x === 'stop') { const c = ctl; ctl = null; c.abort(); return close(); }
+      if (x === 'again') { const a = st.place, n = st.days, had = st.res && st.res.items.length, shown = st.res ? st.res.places.join(', ') : ''; keep(); if (!a && st.place === shown) st.place = ''; if (had && a === st.place && n === st.days) st.turn++; else st.turn = 0; return go(); }
+      if (x !== 'add') return;
+      keep();
+      const now = Date.now(), n = st.res.days, list = st.res.items.filter((_, i) => !st.off.has(i)).map((it, i) => ({ id: uid(), title: it.title, done: false, assignee: '', est: it.est || 0, note: it.note || '', day: it.day, createdBy: S.me, createdAt: now + i }));
+      close();
+      mutateProjects((d) => {
+        const pr = d.projects.find((y) => y.id === pid);
+        if (!pr) return;
+        pr.days = Math.max(projDays(pr), n);
+        pr.tasks = pr.tasks || [];
+        list.forEach((t) => { if (!pr.tasks.some((k) => k.id === t.id)) pr.tasks.push({ ...t }); });
+      }, `${nameOf(S.me)} thêm ${list.length} việc đề xuất vào ${p.name}`);
+      toast(`Đã thêm ${list.length} việc`);
+    };
+    go();
+  });
+}
+
+function geminiForm() {
+  openSheet(`<h3>Đề xuất bằng Gemini</h3>
+    <label class="field"><span>Khoá Gemini</span><input class="input" id="gk" autocapitalize="off" autocomplete="off" value="${esc(S.prefs.geminiKey || '')}"></label>
+    <div class="err" id="err"></div>
+    <a class="plan-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Lấy khoá tại Google AI Studio</a>
+    <div class="actions"><button class="btn ghost" id="cancel">Huỷ</button><button class="btn" id="save">Lưu</button></div>`, (sh, close) => {
+    $('#cancel', sh).onclick = close;
+    $('#save', sh).onclick = async () => {
+      const k = $('#gk', sh).value.trim(), err = $('#err', sh);
+      if (k) { try { if (!await checkKey(k)) return (err.textContent = 'Khoá không dùng được'); } catch { return (err.textContent = 'Không kiểm tra được khoá, hãy thử lại khi có mạng'); } }
+      try {
+        S.prefs = await S.store.update('prefs.json', (x) => { if (k) x.geminiKey = k; else delete x.geminiKey; return x; }, {}, `${nameOf(S.me)} cập nhật cài đặt`);
+        S.prefsSha = S.store.files.get('prefs.json');
+        close();
+        toast(k ? 'Đã lưu khoá Gemini' : 'Đã xoá khoá Gemini');
+        renderAll();
+      } catch (e) { err.textContent = e.message; }
+    };
+  });
+}
+
 function projectMenu(id) {
   const p = findProject(id);
   if (!p) return;
@@ -2164,6 +2259,7 @@ function renderProjectDetail(view, p) {
       ${over ? `<div class="chip danger" style="margin-top:10px">Dự kiến vượt ngân sách ${money(s.est - p.budget)}</div>` : ''}
     </div>
     ${rateCardHtml(p)}
+    <button class="btn ghost block plan-btn" data-plan="1">✨ Tự động đề xuất</button>
     <form class="quick-add" id="qa">${nDays ? daySelect(p, S.addDay, 'qa-d') : ''}<input class="input" id="qa-t" placeholder="Thêm nhiệm vụ" autocomplete="off"><button class="btn" style="width:46px;padding:0">${I.plus}</button></form>
     <div class="filters">${Object.entries(F).map(([k, n]) => `<button data-f="${k}" class="${S.filter === k ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>
     ${nDays ? groups.map(([d, list]) => `<div class="day-head"><b>${dayName(p, d)}</b>${dayDate(p, d) ? `<span>${fmtDate(dayDate(p, d))}</span>` : ''}<span class="day-count">${list.filter((t) => t.done).length}/${list.length}</span><button class="day-add" data-addday="${d}" aria-label="Thêm">${I.plus}</button></div><div class="tasks" data-group="${d}">${list.map(taskRow).join('')}</div>`).join('') : tasks.length ? `<div class="tasks" data-group="0">${tasks.map(taskRow).join('')}</div>` : `<div class="empty"><div class="big">📝</div>${(p.tasks || []).length ? 'Không có nhiệm vụ nào ở mục này' : 'Chưa có nhiệm vụ nào'}</div>`}
@@ -2188,6 +2284,7 @@ function renderProjectDetail(view, p) {
   view.onclick = (e) => {
     const pv = e.target.closest('[data-pv]');
     if (pv) { S.projView = pv.dataset.pv; renderAll(); return; }
+    if (e.target.closest('[data-plan]')) return planProject(p.id);
     const rt = e.target.closest('[data-rate]');
     if (rt) { rateProject(p, parseInt(rt.dataset.rate, 10)); return; }
     const ad = e.target.closest('[data-addday]');
@@ -4761,6 +4858,7 @@ function renderSettings() {
         <div class="seg" style="width:190px" id="theme">${[['auto', 'Tự động'], ['light', 'Sáng'], ['dark', 'Tối']].map(([k, n]) => `<button data-t="${k}" class="${theme === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
       <button class="set-item" data-a="petrates"><div class="lbl">Tốc độ thú cưng</div></button>
       <button class="set-item" data-a="giphy"><div class="lbl">GIF trên mạng<small>${S.prefs.giphyKey ? 'Đã có khoá GIPHY' : 'Chưa có khoá GIPHY'}</small></div></button>
+      <button class="set-item" data-a="gemini"><div class="lbl">Đề xuất bằng Gemini<small>${S.prefs.geminiKey ? 'Đã có khoá Gemini' : 'Chưa có khoá Gemini'}</small></div></button>
       <div class="set-item"><div class="lbl">Nhắc việc mỗi ngày</div>
         ${remOn() ? `<input class="input rem-time" id="remt" type="time" value="${esc(remTime())}">` : ''}
         <div class="seg" style="width:110px" id="remon">${[[0, 'Tắt'], [1, 'Bật']].map(([k, n]) => `<button data-r="${k}" class="${+remOn() === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
@@ -4780,7 +4878,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 3.2</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 3.3</p>
   </div></div>`;
   const pr = $('#petrem');
   if (pr) pr.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) { LS.set('petRemind', +b.dataset.r); syncReminders(); renderSettings(); } };
@@ -4801,6 +4899,7 @@ function renderSettings() {
     const act = a.dataset.a;
     if (act === 'names') namesForm();
     if (act === 'giphy') giphyForm();
+    if (act === 'gemini') geminiForm();
     if (act === 'petrates') petRatesForm();
     if (act === 'bgnotif') {
       if (LS.get('notifAsked')) await BG.openNotificationSettings().catch(() => {});
