@@ -40,6 +40,7 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Mỗi dự án có một mục Story để lưu ảnh và video làm kỷ niệm
 - Thêm nhiều ảnh, video một lúc kèm ghi chú, xếp theo tháng
 - Xem toàn màn hình, vuốt qua lại, tải xuống, xoá
+- Thư viện ở trang Dự án gom story của mọi dự án, mới nhất trước, bấm tên dự án khi xem để mở dự án đó
 - Trên APK, ảnh và video tải xuống được lưu vào thư viện, thư mục Duanma, cần Android 10 trở lên
 - Ảnh và video được giữ trên máy sau lần xem đầu, đồng thời lưu một bản trong repo dữ liệu
 - Tải lên chạy nền, đóng ứng dụng giữa chừng thì lần mở sau tự tải tiếp

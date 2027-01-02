@@ -163,7 +163,7 @@ const S = {
   projects: { projects: [] }, projSha: null,
   stickers: [], stickSha: null,
   reads: {}, readShas: {}, membersSha: null, msgFile: new Map(),
-  openProject: null, filter: 'all', projView: 'tasks',
+  openProject: null, filter: 'all', projView: 'tasks', home: 'list', libTop: 0,
   stories: {}, storyShas: {}, storyQ: new Map(),
   replyTo: null, picker: null, pickerTab: 'emoji',
   pet: null, petSha: null, pins: [], pinSha: null, oldDays: new Map(), mood: {}, moodSha: null, push: {}, pushSha: null, wire: {}, wireSha: null, fast: new Map(),
@@ -1049,7 +1049,7 @@ function renderShell() {
 function switchTab(tab) {
   if (rec) stopRecording(false);
   stopAudio();
-  if (S.tab === tab && tab === 'projects' && S.openProject) S.openProject = null;
+  if (S.tab === tab && tab === 'projects') { if (S.openProject) S.openProject = null; else S.home = 'list'; }
   S.tab = tab;
   S.picker = null;
   renderAll();
@@ -2159,18 +2159,25 @@ async function getImageUrl(path, mime) {
   catch (e) { imgUrlCache.delete(path); throw e; }
 }
 
+async function hydrateImage(img) {
+  try {
+    const url = await getImageUrl(img.dataset.path);
+    img.src = url;
+    img.classList.remove('loading');
+    if (img.classList.contains('msg-img')) img.dataset.view = url;
+  } catch {
+    img.classList.remove('loading');
+    img.alt = 'Không tải được ảnh';
+  }
+}
 function hydrateImages(container) {
-  $$('img[data-path]', container).forEach(async (img) => {
-    try {
-      const url = await getImageUrl(img.dataset.path);
-      img.src = url;
-      img.classList.remove('loading');
-      if (img.classList.contains('msg-img')) img.dataset.view = url;
-    } catch {
-      img.classList.remove('loading');
-      img.alt = 'Không tải được ảnh';
-    }
-  });
+  $$('img[data-path]', container).forEach(hydrateImage);
+}
+let lazy = null;
+function lazyImages(container, root) {
+  if (lazy) lazy.disconnect();
+  lazy = new IntersectionObserver((l, o) => l.forEach((x) => { if (x.isIntersecting) { o.unobserve(x.target); hydrateImage(x.target); } }), { root, rootMargin: '600px 0px' });
+  $$('img[data-path]', container).forEach((img) => lazy.observe(img));
 }
 
 function openViewer(url) {
@@ -2290,6 +2297,8 @@ function renderProjects() {
     if (!p) { S.openProject = null; return renderProjects(); }
     return renderProjectDetail(view, p);
   }
+  const home = `<div class="seg"><button data-home="list" class="${S.home === 'lib' ? '' : 'on'}">Dự án</button><button data-home="lib" class="${S.home === 'lib' ? 'on' : ''}">Thư viện</button></div>`;
+  if (S.home === 'lib') return renderLibrary(view, home);
   const ps = S.projects.projects;
   const isDone = (p) => { const st = projStats(p); return st.total > 0 && st.done === st.total; };
   const active = ps.filter((p) => !p.archived && !isDone(p)).map((p, i) => [p, i]).sort((a, b) => (projStats(b[0]).pct - projStats(a[0]).pct) || (a[1] - b[1])).map((x) => x[0]);
@@ -2307,6 +2316,7 @@ function renderProjects() {
   };
   const totalEst = active.reduce((s, p) => s + projStats(p).est, 0);
   view.innerHTML = `<div class="scroll"><div class="list">
+    ${home}
     ${todayCardHtml()}
     ${memoryHtml()}
     ${active.length ? `<div class="muted" style="font-size:13px;padding:0 4px">${active.length} dự án đang làm · Tổng dự kiến <b>${money(totalEst)}</b></div>` : ''}
@@ -2317,6 +2327,8 @@ function renderProjects() {
   <button class="fab" id="new-proj">${I.plus}Dự án mới</button>`;
   hydrateImages(view);
   view.onclick = (e) => {
+    const h = e.target.closest('[data-home]');
+    if (h) return goHome(h.dataset.home);
     const mm = e.target.closest('[data-mem]');
     if (mm) return openStory(mm.dataset.pid, mm.dataset.mem);
     const o = e.target.closest('[data-open]');
@@ -3094,8 +3106,24 @@ function storyList(pid) {
   return [...(S.stories[pid] || []), ...local.filter((q) => !(S.stories[pid] || []).some((x) => x.id === q.id))].sort((a, b) => b.ts - a.ts);
 }
 
-function renderStories(view, p, seg, prevScroll) {
-  const list = storyList(p.id);
+function libraryList() {
+  const ids = new Set([...Object.keys(S.stories), ...[...S.storyQ.values()].map((q) => q.pid)]);
+  return [...ids].filter(findProject).flatMap((pid) => storyList(pid).map((it) => ({ ...it, pid }))).sort((a, b) => b.ts - a.ts);
+}
+
+function storyTile(it, mark = '') {
+  const path = it.thumb || it.path, ready = !it.local && imgUrlCache.get(path);
+  const img = it.local
+    ? `<img src="${it.localUrl}" alt="">`
+    : it.thumb || it.type === 'image' ? (typeof ready === 'string' ? `<img src="${ready}" alt="">` : `<img class="loading" data-path="${esc(path)}" alt="">`) : `<div class="snothumb">${I.play}</div>`;
+  const state = it.local
+    ? it.status === 'error' ? '<span class="sstate err">Lỗi, nhấn để thử lại</span>' : `<span class="sprog"><i style="width:${Math.round((it.progress || 0) * 100)}%"></i></span>`
+    : '';
+  return `<button class="stile" data-story="${it.id}" ${it.local ? `data-sq="${it.id}"` : ''}>${img}
+      ${mark ? `<span class="sproj">${esc(mark)}</span>` : ''}${it.type === 'video' ? `<span class="sdur">${I.play}${it.dur ? fmtDur(it.dur) : ''}</span>` : ''}${state}</button>`;
+}
+
+function storyMonths(list, mark = () => '') {
   const groups = [];
   for (const it of list) {
     const d = new Date(it.ts);
@@ -3103,21 +3131,47 @@ function renderStories(view, p, seg, prevScroll) {
     if (!groups.length || groups[groups.length - 1].label !== label) groups.push({ label, items: [] });
     groups[groups.length - 1].items.push(it);
   }
-  const tile = (it) => {
-    const img = it.local
-      ? `<img src="${it.localUrl}" alt="">`
-      : it.thumb || it.type === 'image' ? `<img class="loading" data-path="${esc(it.thumb || it.path)}" alt="">` : `<div class="snothumb">${I.play}</div>`;
-    const state = it.local
-      ? it.status === 'error' ? '<span class="sstate err">Lỗi, nhấn để thử lại</span>' : `<span class="sprog"><i style="width:${Math.round((it.progress || 0) * 100)}%"></i></span>`
-      : '';
-    return `<button class="stile" data-story="${it.id}" ${it.local ? `data-sq="${it.id}"` : ''}>${img}
-      ${it.type === 'video' ? `<span class="sdur">${I.play}${it.dur ? fmtDur(it.dur) : ''}</span>` : ''}${state}</button>`;
+  return groups.map((g) => `<div class="section-title">${g.label}</div><div class="sgrid">${g.items.map((it) => storyTile(it, mark(it))).join('')}</div>`).join('')
+    || '<div class="empty"><div class="big">🎞️</div>Chưa có story nào</div>';
+}
+
+function storyTap(e, open) {
+  const t = e.target.closest('[data-story]');
+  if (!t) return;
+  const q = S.storyQ.get(t.dataset.story);
+  if (q && q.status === 'error') { q.status = 'sending'; renderAll(); flushStories(); return; }
+  open(t.dataset.story);
+}
+
+function renderLibrary(view, seg) {
+  const list = libraryList(), from = new Set(list.map((it) => it.pid)).size;
+  view.innerHTML = `<div class="scroll"><div class="list" id="lib">
+    ${seg}
+    ${list.length ? `<div class="muted" style="font-size:13px;padding:0 4px">${list.length} story từ ${from} dự án</div>` : ''}
+    ${storyMonths(list, (it) => findProject(it.pid).emoji || '📁')}
+  </div></div>`;
+  const sc = $('.scroll', view);
+  sc.scrollTop = S.libTop || 0;
+  sc.onscroll = () => { S.libTop = sc.scrollTop; };
+  lazyImages(view, sc);
+  view.onclick = (e) => {
+    const h = e.target.closest('[data-home]');
+    if (h) return goHome(h.dataset.home);
+    storyTap(e, (id) => openStory(null, id));
   };
+}
+
+function goHome(home) {
+  S.home = home;
+  S.libTop = 0;
+  renderAll();
+}
+
+function renderStories(view, p, seg, prevScroll) {
   view.innerHTML = `<div class="scroll"><div class="list">
     ${seg}
     <button class="card story-add" id="st-add">${I.plus}<div><b>Thêm ảnh hoặc video</b></div></button>
-    ${groups.length ? groups.map((g) => `<div class="section-title">${g.label}</div><div class="sgrid">${g.items.map(tile).join('')}</div>`).join('')
-    : '<div class="empty"><div class="big">🎞️</div>Chưa có story nào</div>'}
+    ${storyMonths(storyList(p.id))}
   </div></div>`;
   $('#view .scroll').scrollTop = prevScroll;
   hydrateImages(view);
@@ -3125,11 +3179,7 @@ function renderStories(view, p, seg, prevScroll) {
   view.onclick = (e) => {
     const pv = e.target.closest('[data-pv]');
     if (pv) { S.projView = pv.dataset.pv; renderAll(); return; }
-    const t = e.target.closest('[data-story]');
-    if (!t) return;
-    const q = S.storyQ.get(t.dataset.story);
-    if (q && q.status === 'error') { q.status = 'sending'; renderAll(); flushStories(); return; }
-    openStory(p.id, t.dataset.story);
+    storyTap(e, (id) => openStory(p.id, id));
   };
 }
 
@@ -3236,7 +3286,7 @@ function composeStory(pid, files) {
 }
 
 function openStory(pid, id) {
-  const list = storyList(pid);
+  const list = pid ? storyList(pid) : libraryList();
   let i = Math.max(0, list.findIndex((x) => x.id === id));
   const ov = $('#overlay');
   ov.innerHTML = `<div class="viewer sview">
@@ -3250,9 +3300,10 @@ function openStory(pid, id) {
   </div>`;
   const box = $('.sview', ov);
   const show = async () => {
-    const it = list[i];
+    const it = list[i], from = pid ? null : findProject(it.pid);
     const media = $('.smedia', box);
-    $('.swho', box).innerHTML = `<b>${esc(nameOf(it.by))}</b><small>${fullDate(it.ts)} · ${i + 1}/${list.length}</small>`;
+    $('.swho', box).innerHTML = `<b>${esc(nameOf(it.by))}</b><small>${fullDate(it.ts)} · ${i + 1}/${list.length}</small>${from ? `<button class="sfrom">${esc(`${from.emoji || '📁'} ${from.name}`)}</button>` : ''}`;
+    if (from) $('.sfrom', box).onclick = () => { closeOverlay(); S.openProject = from.id; S.filter = 'all'; S.projView = 'story'; renderAll(); };
     $('.scap', box).textContent = it.caption || '';
     $('.scap', box).hidden = !it.caption;
     $('.prev', box).hidden = i === 0;
@@ -3284,7 +3335,7 @@ function openStory(pid, id) {
     const it = list[i];
     if (!confirm('Xoá story này? Ảnh hoặc video sẽ bị xoá khỏi kho dữ liệu.')) return;
     closeOverlay();
-    await deleteStory(pid, it);
+    await deleteStory(pid || it.pid, it);
   };
   let sx = null, sy = 0;
   box.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
@@ -5468,7 +5519,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 4.1</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 4.2</p>
   </div></div>`;
   const pr = $('#petrem');
   if (pr) pr.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) { LS.set('petRemind', +b.dataset.r); syncReminders(); renderSettings(); } };
@@ -5796,6 +5847,7 @@ function handleBack() {
   if (S.picker) { S.picker = null; renderPicker(); return true; }
   if (S.tab === 'projects' && S.openProject && S.projView === 'story') { S.projView = 'tasks'; renderAll(); return true; }
   if (S.tab === 'projects' && S.openProject) { S.openProject = null; renderAll(); return true; }
+  if (S.tab === 'projects' && S.home === 'lib') { goHome('list'); return true; }
   if (S.tab !== 'chat' && S.ready) { switchTab('chat'); return true; }
   return false;
 }
