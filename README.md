@@ -17,6 +17,7 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Hơn 1.000 emoji chia theo nhóm, nhớ các emoji dùng gần đây, thả cảm xúc bằng emoji bất kỳ
 - Trợ lý Matcha: thêm @matcha vào tin nhắn để hỏi, bấm Trả lời dưới câu của Matcha để hỏi tiếp, cả hai người đều thấy câu trả lời. Cần khoá Gemini trong Cài đặt
 - Nhờ Matcha tạo dự án ngay trong chat, ví dụ `@matcha thêm dự án đi xem phim tối thứ bảy, mua vé 200k`, hoặc thêm việc vào dự án đang có. Câu trả lời có thẻ bấm vào để mở dự án
+- Nhờ Matcha mở YouTube hoặc Google Maps, ví dụ `@matcha mở bài Nơi này có anh trên youtube`, `@matcha chỉ đường đến Hồ Gươm`. Câu trả lời có nút bấm để mở đúng kết quả tìm kiếm, dùng được cả khi chưa có khoá Gemini. Khi gợi ý quán, địa điểm hay bài hát, Matcha cũng kèm nút mở
 - Cài đặt Matcha: điều nên biết, giọng nói, độ dài, cách xưng hô, yêu cầu riêng, đọc tin nhắn gần đây, hỏi thử trước khi lưu
 - Gửi trạng thái như Đói, Thèm matcha, Mệt quá, tự tạo mẫu với icon, chữ và màu nền riêng. Người kia thấy trên widget ngoài màn hình chính và cạnh tên trong khung chat
 - Widget Android 2x1 có sẵn trong APK, widget iPhone chạy qua ứng dụng Scriptable, bấm biểu tượng Matcha trên khung chat để thêm
@@ -109,6 +110,7 @@ Repo này cần để ở chế độ Public để dùng GitHub Pages miễn ph�
 3. Sau vài phút:
    - Bản web: `https://<tài-khoản>.github.io/<tên-repo>/`
    - File APK: mục **Releases**, tải `Duanma.apk`
+4. Thêm khoá ký theo mục **Khoá ký APK** để Android cập nhật tại chỗ, không cần gỡ bản cũ.
 
 ### 2. Repo dữ liệu
 
@@ -180,27 +182,17 @@ Cần iOS 16.4 trở lên và đã thêm ứng dụng vào màn hình chính. M�
 
 ## Khoá ký APK
 
-Nếu không cấu hình khoá ký riêng, mỗi bản build dùng một khoá tạm. Khi cập nhật sẽ phải gỡ bản cũ trước khi cài bản mới. Dữ liệu vẫn nằm trên GitHub nên không bị mất.
+Android chỉ cho cài đè khi bản mới được ký cùng khoá với bản cũ. Chưa có khoá cố định thì mỗi bản build dùng một khoá tạm, khi cập nhật phải gỡ bản cũ. Dữ liệu vẫn nằm trên GitHub nên không bị mất.
 
-Tạo khoá cố định:
-
-```bash
-keytool -genkeypair -v -keystore duanma.jks -alias duanma -keyalg RSA -keysize 2048 -validity 10000
-```
+Tạo khoá:
 
 ```bash
-base64 -w0 duanma.jks
+P=$(openssl rand -hex 16); keytool -genkeypair -keystore duanma.p12 -storetype PKCS12 -storepass $P -alias duanma -keyalg EC -groupname secp256r1 -validity 20000 -dname "CN=Duanma" && echo "$P:$(base64 -w0 duanma.p12)" > khoa.txt
 ```
 
-Thêm ba secret trong **Settings → Secrets and variables → Actions**:
+Vào **Settings → Secrets and variables → Actions → New repository secret** của repo mã nguồn, đặt tên `ANDROID_KEY`, dán toàn bộ nội dung `khoa.txt` rồi lưu. Các bản build sau đó dùng chung khoá này, ứng dụng Android tự báo có bản mới và cập nhật tại chỗ.
 
-| Tên | Giá trị |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | chuỗi base64 vừa tạo |
-| `ANDROID_KEYSTORE_PASSWORD` | mật khẩu khoá |
-| `ANDROID_KEY_ALIAS` | `duanma` |
-
-Giữ file `duanma.jks` ở nơi an toàn, không đưa vào repo.
+Giữ `khoa.txt` ở nơi an toàn, không đưa vào repo. Mất khoá thì phải gỡ ứng dụng cài lại một lần.
 
 ## Chạy trên máy tính
 

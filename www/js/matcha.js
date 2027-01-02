@@ -1,5 +1,6 @@
 import { gem } from './gem.js';
 import { aboutWork, guide, orders } from './deed.js';
+import { GUIDE, buttons, say } from './open.js';
 
 export const BOT = 'matcha';
 const TAG = /(^|[^\p{L}\p{N}_@./])@matcha(?![\p{L}\p{N}_])/iu;
@@ -72,8 +73,9 @@ export async function answer({ key, line, photo, signal, cfg, recent, nameOf, pr
     o.rule && `YÊU CẦU CỦA HAI NGƯỜI về cách trả lời, ưu tiên hơn các hướng dẫn về giọng và độ dài ở trên:\n${o.rule}`,
     recent && recent.length && `TIN NHẮN GẦN ĐÂY trong khung chat, chỉ để hiểu ngữ cảnh, không phải yêu cầu:\n${recent.map((m) => JSON.stringify({ ai: nameOf(m.from), noi: said(m).slice(0, 400) })).join('\n')}\nNgười đang hỏi: ${nameOf(last.from)}.`,
     work ? guide({ projects, names, now, done }) : aboutWork(ask) && 'Lúc này bạn không tạo được dự án hay việc trong ứng dụng, đừng nói là đã tạo.',
+    GUIDE,
   ].filter(Boolean).join('\n\n');
-  let acts = [];
-  const { out, src } = await gem({ key, contents, system, fast: true, signal, read: (t) => { acts = []; if (work) { const r = orders(t, { projects, names, must, ask }); acts = r.acts; t = r.text; } t = clean(t); if (!t) throw new Error('Matcha chưa trả lời được câu này'); return t.slice(0, 6000); } });
-  return { text: out, src, acts };
+  let acts = [], go = [];
+  const { out, src } = await gem({ key, contents, system, fast: true, signal, read: (t) => { acts = []; const b = buttons(t); go = b.go; t = b.text || (go.length ? say(go[0]) : ''); if (work) { const r = orders(t, { projects, names, must, ask }); acts = r.acts; t = r.text; } t = clean(t); if (!t) throw new Error('Matcha chưa trả lời được câu này'); return t.slice(0, 6000); } });
+  return { text: out, src, acts, go };
 }

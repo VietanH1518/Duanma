@@ -28,6 +28,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "BgSync")
 public class BgSyncPlugin extends Plugin {
 
+    private static volatile BgSyncPlugin self;
+    private volatile boolean updating;
+
     static void apply(Context ctx) {
         String mode = BgPoller.prefs(ctx).getString("mode", "off");
         if ("off".equals(mode)) {
@@ -42,6 +45,7 @@ public class BgSyncPlugin extends Plugin {
 
     @Override
     public void load() {
+        self = this;
         markForeground(true);
     }
 
@@ -250,6 +254,69 @@ public class BgSyncPlugin extends Plugin {
         PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
         r.put("unrestricted", pm.isIgnoringBatteryOptimizations(ctx.getPackageName()));
         return r;
+    }
+
+    static void tell(String step, int percent, String text) {
+        BgSyncPlugin p = self;
+        if (p == null) return;
+        if ("fail".equals(step)) p.updating = false;
+        JSObject o = new JSObject();
+        o.put("step", step);
+        o.put("p", percent);
+        o.put("text", text);
+        p.notifyListeners("update", o);
+    }
+
+    @PluginMethod
+    public void updateInfo(PluginCall call) {
+        JSObject r = new JSObject();
+        try {
+            android.content.pm.PackageInfo p = Updater.own(getContext());
+            r.put("version", p.versionName);
+            r.put("code", Updater.code(p));
+            r.put("cert", Updater.cert(p));
+            r.put("may", Updater.mayInstall(getContext()));
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("Không đọc được phiên bản");
+        }
+    }
+
+    @PluginMethod
+    public void updateAllow(PluginCall call) {
+        try {
+            Updater.askPermission(getContext());
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Không mở được cài đặt");
+        }
+    }
+
+    @PluginMethod
+    public void updateStart(PluginCall call) {
+        final String url = call.getString("url", "");
+        if (!Updater.allowed(url)) {
+            call.reject("Địa chỉ tải không hợp lệ");
+            return;
+        }
+        if (updating) {
+            call.resolve();
+            return;
+        }
+        updating = true;
+        final Context ctx = getContext().getApplicationContext();
+        new Thread(() -> {
+            try {
+                java.io.File apk = Updater.fetch(ctx, url, (p) -> tell("load", p, ""));
+                Updater.check(ctx, apk);
+                tell("install", 100, "");
+                Updater.install(ctx, apk);
+                updating = false;
+            } catch (Exception e) {
+                tell("fail", 0, e instanceof java.io.IOException || e.getMessage() == null ? "Mạng bị ngắt, thử lại nhé" : e.getMessage());
+            }
+        }, "duanma-update").start();
+        call.resolve();
     }
 
     static boolean pushHost(String url) {

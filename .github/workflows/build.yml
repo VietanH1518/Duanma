@@ -59,6 +59,12 @@ jobs:
           npx @capacitor/assets generate --android
           npx cap sync android
 
+      - name: Set version
+        run: |
+          sed -i 's/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName "1.0"/versionName "1.1.${{ github.run_number }}"/' android/app/build.gradle
+          grep -q 'versionName "1.1.${{ github.run_number }}"' android/app/build.gradle
+          grep -q 'versionCode ${{ github.run_number }}$' android/app/build.gradle
+
       - name: Build
         working-directory: android
         run: |
@@ -67,24 +73,25 @@ jobs:
 
       - name: Sign APK
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > release.jks
+          ANDROID_KEY=$(printf %s "$ANDROID_KEY" | tr -d '[:space:]')
+          if [ -n "$ANDROID_KEY" ]; then
+            PASS=${ANDROID_KEY%%:*}
+            echo "::add-mask::$PASS"
+            printf %s "${ANDROID_KEY#*:}" | base64 -d > release.p12
           else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set, using a temporary signing key"
-            KEYSTORE_PASSWORD=duanma-temp-pass; KEY_ALIAS=duanma
-            keytool -genkeypair -keystore release.jks -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" \
-              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Duanma"
+            echo "::warning::ANDROID_KEY is not set, using a temporary signing key"
+            PASS=duanma-temp-pass
+            keytool -genkeypair -keystore release.p12 -storetype PKCS12 -storepass "$PASS" \
+              -alias duanma -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Duanma"
           fi
           "$BT/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
-          "$BT/apksigner" sign --ks release.jks --ks-pass pass:"$KEYSTORE_PASSWORD" --ks-key-alias "$KEY_ALIAS" \
-            --key-pass pass:"$KEYSTORE_PASSWORD" --out Duanma.apk aligned.apk
-          "$BT/apksigner" verify Duanma.apk
-          rm -f release.jks
+          "$BT/apksigner" sign --ks release.p12 --ks-type PKCS12 --ks-pass pass:"$PASS" --ks-key-alias duanma --out Duanma.apk aligned.apk
+          rm -f release.p12
+          "$BT/apksigner" verify --print-certs Duanma.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 > cert.txt
+          grep -Eq '^[0-9a-f]{64}$' cert.txt
 
       - uses: actions/upload-artifact@v4
         with:
@@ -96,4 +103,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v1.1.${{ github.run_number }}"
-          gh release create "$TAG" Duanma.apk --title "Duanma $TAG" --notes "Duanma $TAG" --latest
+          printf '%s\n\n%s\n' "$(git log -1 --format=%s)" "$(cat cert.txt)" > notes.txt
+          gh release create "$TAG" Duanma.apk --title "Duanma $TAG" --notes-file notes.txt --latest

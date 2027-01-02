@@ -16,12 +16,14 @@ const NEW = new RegExp(`${LEAD}(?:thêm|tạo|lập|mở|add)\\s+${FOR}(?:dự �
 const PUT = new RegExp(`${LEAD}(?:thêm|ghi|lưu|add)\\s+${FOR}(?:việc|nhiệm vụ|đầu việc)?\\s*(.+?)\\s+vào\\s+(?:trong\\s+)?(?:dự án\\s+)?(.+)$`, 'isu');
 const TAIL = /[\s,.!?]*(?:(?<![\p{L}\p{M}\p{N}])(?:(?:giúp|hộ|cho) (?:mình|tôi|tớ|em|anh|chị)|được không|nhé|nha|nhá|ạ|với))?[\s,.!?]*$/iu;
 const VAGUE = /^(?:này|đó|kia|nào|gì|không|chưa|ở |như|thế nào|trong |từ )|tin nhắn|ở trên|phía trên|vừa (?:nói|bàn|rồi|nãy)/iu;
-const trim = (s) => { let a; do { a = s; s = s.replace(TAIL, ''); } while (a !== s); return s.trim(); };
+export const trim = (s) => { let a; do { a = s; s = s.replace(TAIL, ''); } while (a !== s); return s.trim(); };
 const chore = (x) => { const est = cost(x), t = est ? x.replace(/\s*[:\-–]?\s*(?:khoảng|tầm|hết)?\s*\d+(?:[.,]\d+)*\s*(?:k|nghìn|ngàn|tr|triệu|đồng|vnđ|vnd|đ|₫)\d?\s*$/iu, '') : x; return { title: cap(line(t, 110)), est, day: 0, note: '', who: '' }; };
 const chores = (s) => s.split(/[,;\n]/).map((x) => trim(x.replace(/^\s*(?:[-•]|và |rồi |thêm )\s*/iu, ''))).filter((x) => x.length > 1).slice(0, 40).map(chore).filter((x) => x.title);
 
+export const bare = (text) => String(text || '').normalize('NFC').replace(/(^|\s)@matcha(?![\p{L}\p{N}_])/giu, ' ').replace(/[ \t]+/g, ' ').trim();
+
 export function quick(text, projects) {
-  const t = trim(String(text || '').normalize('NFC').replace(/(^|\s)@matcha(?![\p{L}\p{N}_])/giu, ' ').replace(/[ \t]+/g, ' ').trim());
+  const t = trim(bare(text));
   let m = t.match(NEW);
   if (m) {
     let s = m[1].trim(), budget = 0;
@@ -55,7 +57,7 @@ Lịch: ${cal}.
 Dự án đang có: ${projects.length ? projects.map((p, i) => `${i + 1}. ${JSON.stringify(line(p.name, 60))}`).join('; ') : 'chưa có'}.${done && done.length ? `\nTrong cuộc trò chuyện này bạn vừa làm xong, không làm lại: ${done.map((a) => `${a.add ? 'thêm việc vào' : 'tạo'} dự án ${JSON.stringify(line(a.name, 60))}`).join('; ')}.` : ''}`;
 }
 
-function scan(s, from) {
+export function scan(s, from) {
   const a = s.indexOf('{', from);
   if (a < 0) return null;
   let deep = 0, str = false;

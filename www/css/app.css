@@ -1055,3 +1055,10 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .sc-foil.gone { opacity: 0; pointer-events: none; }
 .sc-from { font-weight: 600; margin-bottom: 10px; }
 @media (prefers-reduced-motion: reduce) { .at-gift, .sc.open .sc-name { animation: none; } }
+a.act-card { text-decoration: none; }
+a.act-card, .act-card + .act-card { margin-top: 8px; }
+.up-what { margin: 0 0 12px; font-size: 15px; }
+.up-bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.up-bar i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--accent); transition: width .2s; }
+.up-msg { min-height: 20px; margin: 8px 0 12px; font-size: 14px; color: var(--muted); }
+.up-msg.bad { color: var(--danger); }

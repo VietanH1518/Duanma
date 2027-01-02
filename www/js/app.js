@@ -9,6 +9,7 @@ import { suggest, daysFrom, outline } from './plan.js';
 import { checkKey } from './gem.js';
 import { BOT, DEF, TONE, SIZE, pack, nearby, paintTag, isAsk, thread, answer, unlock } from './matcha.js';
 import { quick, told } from './deed.js';
+import { seek, say, link, kind } from './open.js';
 import { makeKeys, parcel } from './push.js';
 import { Live, RULES, cleanUrl, newRoom, probe, spot } from './live.js';
 import { PROVINCES, REGIONS, RANKS, provOf, provsOf } from './places.js';
@@ -485,6 +486,7 @@ async function afterUnlock() {
   liveSync();
   pushStart();
   setTimeout(dailyBrief, 1500);
+  setTimeout(upOffer, 4000);
 }
 
 const remOn = () => LS.get('remind', 1) !== 0;
@@ -653,7 +655,7 @@ document.addEventListener('visibilitychange', () => {
   lockCheck();
   if (S._pin) { S._pin = 0; bgConfigure().then(pushMood); }
   if (live.on) live.on.wake();
-  if (S.ready) { scheduleSync(50); markRead(); setTimeout(dailyBrief, 800); for (const [id, a] of S.asks) if (a.err && !a.again) { a.again = 1; askMatcha(id); } }
+  if (S.ready) { scheduleSync(50); markRead(); setTimeout(dailyBrief, 800); setTimeout(upOffer, 2500); for (const [id, a] of S.asks) if (a.err && !a.again) { a.again = 1; askMatcha(id); } }
 });
 window.addEventListener('online', () => { if (!S.ready) return; scheduleSync(50); if (live.on) live.on.connect(); flushOutbox(); });
 window.addEventListener('storage', (e) => { if (S.demo && e.key === 'duanma_demo_db') scheduleSync(30); });
@@ -1245,7 +1247,7 @@ function renderMsg(m, mine, cont, seen, last, near) {
       return `<button class="poll-opt ${who.includes(S.me) ? 'on' : ''}" data-vote="${m.id}" data-opt="${o.id}"><span class="poll-bar" style="width:${who.length * 50}%"></span><span class="poll-t">${esc(o.t)}</span><span class="poll-who">${who.map((u) => `<i class="pv ${avatarCls(u)}">${esc(initials(nameOf(u)))}</i>`).join('')}</span></button>`;
     }).join('')}<div class="poll-foot">${pl.multi ? 'Chọn nhiều' : 'Chọn một'} · ${voters}/2 người đã chọn</div></div>`;
   } else {
-    inner = `<div class="bubble ${onlyEmoji(m.text) ? 'big-emoji' : ''}">${paintTag(linkify(m.text))}${bot && m.src ? `<div class="bot-src">${m.src.filter((x) => /^https:\/\//.test(x[1])).map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>` : ''}${bot && Array.isArray(m.act) ? m.act.map(actCard).join('') : ''}${m.edited ? '<span class="edited">đã sửa</span>' : ''}</div>`;
+    inner = `<div class="bubble ${onlyEmoji(m.text) ? 'big-emoji' : ''}">${paintTag(linkify(m.text))}${bot && m.src ? `<div class="bot-src">${m.src.filter((x) => /^https:\/\//.test(x[1])).map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>` : ''}${bot && Array.isArray(m.go) ? m.go.filter(kind).map(goCard).join('') : ''}${bot && Array.isArray(m.act) ? m.act.map(actCard).join('') : ''}${m.edited ? '<span class="edited">đã sửa</span>' : ''}</div>`;
   }
   let quote = '';
   if (m.replyTo && !m.deleted && !near) {
@@ -1402,6 +1404,7 @@ async function carryOut(a, seed) {
   return { pid, name: a.name, emoji: fresh ? a.emoji : (findProject(pid) || {}).emoji || '📁', n: list.length, sum: list.reduce((s, t) => s + t.est, 0), ...(fresh ? { days: a.days, start: a.start } : { add: 1 }) };
 }
 
+const goCard = (g) => `<a class="act-card" href="${esc(link(g))}" target="_blank" rel="noopener"><span>${kind(g)[0]}</span><div><b>${esc(g.q || kind(g)[1])}</b><small>${g.q ? kind(g)[1] : 'Mở ứng dụng'}</small></div><i>Mở</i></a>`;
 const actCard = (a) => {
   const p = findProject(a.pid), bits = a.add ? [`Thêm ${a.n} việc`, a.sum && money(a.sum)] : [a.start && fmtDate(a.start), a.days > 1 && `${a.days} ngày`, a.n && `${a.n} việc`, a.sum && money(a.sum)];
   return `<button class="act-card" data-openp="${esc(a.pid)}"><span>${esc((p && p.emoji) || a.emoji || '📁')}</span><div><b>${esc((p && p.name) || a.name)}</b><small>${bits.filter(Boolean).map((x) => esc(x).replace(/ /g, '\u00a0')).join(' · ') || 'Dự án mới'}</small></div><i>Mở</i></button>`;
@@ -1413,8 +1416,8 @@ async function askMatcha(id) {
   const all = allMessages(), index = new Map(all.map((x) => [x.id, x])), m = index.get(id);
   if (!m || !isAsk(m, index)) return;
   const show = () => { if (S.tab === 'chat') renderChat(); };
-  const projects = S.projects.projects.filter((p) => !p.archived).slice(0, 40).map(({ id, name }) => ({ id, name })), own = quick(m.text, projects);
-  if (!S.prefs.geminiKey && !own) { S.asks.set(id, { nokey: 1 }); show(); return scrollChatBottom(); }
+  const projects = S.projects.projects.filter((p) => !p.archived).slice(0, 40).map(({ id, name }) => ({ id, name })), own = quick(m.text, projects), want = own ? null : seek(m.text);
+  if (!S.prefs.geminiKey && !own && !want) { S.asks.set(id, { nokey: 1 }); show(); return scrollChatBottom(); }
   S.asks.set(id, { ...old, wait: 1, err: '' });
   show();
   scrollChatBottom();
@@ -1422,8 +1425,9 @@ async function askMatcha(id) {
   try {
     const photo = async (x) => { const b = await (await fetch(await getImageUrl(x.img.path))).blob(); return { mimeType: b.type || 'image/jpeg', data: await blobToB64(b) }; };
     const line = thread(m, index, all), cfg = S.prefs.matcha || {};
-    let r = own && { text: told(own), src: [], acts: [own] };
-    if (S.prefs.geminiKey) r = await answer({ key: S.prefs.geminiKey, line, photo, signal: c.signal, cfg, recent: nearby(m, line, all, cfg.read), nameOf, projects, must: !!own }).catch((e) => { if (own) return r; throw e; });
+    let r = own ? { text: told(own), src: [], acts: [own], go: [] } : want ? { text: say(want), src: [], acts: [], go: [want] } : null;
+    if (S.prefs.geminiKey) r = await answer({ key: S.prefs.geminiKey, line, photo, signal: c.signal, cfg, recent: nearby(m, line, all, cfg.read), nameOf, projects, must: !!own }).catch((e) => { if (r) return r; throw e; });
+    if (want && !r.go.length) r.go = [want];
     const now = allMessages().find((x) => x.id === id);
     if (!now || now.deleted) { S.asks.delete(id); return show(); }
     const act = [];
@@ -1432,6 +1436,7 @@ async function askMatcha(id) {
     const msg = { id: uid(), from: BOT, by: S.me, type: 'text', text: r.text, ts: Math.max(Date.now(), m.ts + 1), replyTo: id };
     if (r.src.length) msg.src = r.src;
     if (act.length) msg.act = act;
+    if (r.go.length) msg.go = r.go;
     S.pending.set(msg.id, { ...msg, status: 'sending' });
     if (S.tab === 'chat') renderChat(); else { updateBadge(); toast(`Matcha: ${r.text.slice(0, 60)}`); }
     flushOutbox();
@@ -5770,6 +5775,71 @@ function namesForm() {
   });
 }
 
+const HOME_REPO = 'VietanH1518/Duanma';
+const up = { me: null, on: null, step: '', p: 0, text: '', wait: false, at: 0 };
+const upLabel = () => (!up.on ? 'Mới nhất' : up.on.same ? `Có bản ${up.on.v}` : `Có bản ${up.on.v}, cần gỡ rồi cài lại`);
+const upMe = async () => { const x = await BG.updateInfo().catch(() => null); if (x && x.code) up.me = x; return up.me; };
+async function findUpdate(force) {
+  if (!BG) return null;
+  if (!up.me) await upMe();
+  if (!up.me || (!force && Date.now() - up.at < 36e5)) return up.on;
+  const r = await fetch(`https://api.github.com/repos/${HOME_REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+  if (!r.ok) throw new Error('Chưa kiểm tra được bản mới');
+  const d = await r.json(), code = +(String(d.tag_name).match(/\.(\d+)$/) || [])[1] || 0, a = (d.assets || []).find((x) => /\.apk$/.test(x.name)), lines = String(d.body || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  up.at = Date.now();
+  up.on = code > up.me.code && a ? { v: String(d.tag_name).replace(/^v/, ''), url: a.browser_download_url, page: `https://github.com/${HOME_REPO}/releases/latest`, same: !!up.me.cert && lines.includes(up.me.cert), what: lines.find((x) => !/^[0-9a-f]{64}$/.test(x)) || '' } : null;
+  return up.on;
+}
+function upPaint() {
+  const b = $('#up-box');
+  if (!b) return;
+  const busy = up.step === 'load' || up.step === 'install' || up.step === 'ask';
+  $('#up-bar', b).style.width = `${up.step === 'load' ? up.p : busy ? 100 : 0}%`;
+  $('.up-bar', b).hidden = !busy;
+  $('#up-msg', b).textContent = up.step === 'load' ? `Đang tải ${up.p}%` : up.step === 'install' ? 'Đang cài, ứng dụng sẽ tự đóng' : up.step === 'ask' ? 'Bấm Cập nhật trong bảng vừa hiện' : up.step === 'allow' ? 'Bật Cho phép từ nguồn này rồi quay lại đây' : up.text;
+  $('#up-msg', b).classList.toggle('bad', up.step === 'fail');
+  $('#up-go', b).disabled = busy;
+  $('#up-go', b).textContent = up.step === 'fail' ? 'Thử lại' : 'Cập nhật';
+}
+async function upRun() {
+  if (!up.on) return;
+  Object.assign(up, { step: 'load', p: 0, text: '', wait: false });
+  upPaint();
+  try {
+    up.me = await BG.updateInfo();
+    if (!up.me.may) { up.step = 'allow'; up.wait = true; LS.set('upWait', Date.now()); upPaint(); await BG.updateAllow(); return; }
+    LS.del('upWait');
+    await BG.updateStart({ url: up.on.url });
+  } catch (e) { Object.assign(up, { step: 'fail', text: e.message, wait: false }); upPaint(); }
+}
+function upSheet() {
+  if (!up.on) return;
+  if (up.step === 'fail') up.step = up.text = '';
+  if (!up.on.same) return window.open(up.on.page, '_blank');
+  openSheet(`<h3>Bản mới ${esc(up.on.v)}</h3><div id="up-box">${up.on.what ? `<p class="up-what">${esc(up.on.what)}</p>` : ''}<div class="up-bar" hidden><i id="up-bar"></i></div><p class="up-msg" id="up-msg"></p><div class="actions"><button class="btn ghost" id="up-no">Để sau</button><button class="btn" id="up-go">Cập nhật</button></div></div>`, (sh, close) => {
+    $('#up-no', sh).onclick = () => { LS.set('upSkip', up.on.v); LS.del('upWait'); up.wait = false; close(); };
+    $('#up-go', sh).onclick = upRun;
+    upPaint();
+  });
+}
+async function upOffer() {
+  const back = Date.now() - LS.get('upWait', 0) < 6e5, on = await findUpdate().catch(() => null);
+  if (!on || !on.same || up.shown === on.v || (!back && LS.get('upSkip') === on.v)) return;
+  if (overlayOpen() || S.locked || S.gameOn || document.hidden || /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '')) return;
+  up.shown = on.v;
+  upSheet();
+  if (back && up.me.may) upRun();
+}
+if (BG) {
+  upMe();
+  BG.addListener('update', (d) => { Object.assign(up, { step: d.step, p: d.p, text: d.text || '' }); upPaint(); if (d.step === 'fail' && !$('#up-box')) toast(up.text); });
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || !up.wait) return;
+    const me = await BG.updateInfo().catch(() => null);
+    if (me && me.may && up.wait) upRun();
+  });
+}
+
 function renderSettings() {
   const view = $('#view');
   const theme = LS.get('theme', 'auto');
@@ -5795,6 +5865,7 @@ function renderSettings() {
       ${pushRows(notif)}
     </div>
     ${BG && !S.demo ? bgSettingsHtml() : ''}
+    ${up.me ? `<div class="set-group"><button class="set-item" data-a="update"><div class="lbl">Phiên bản ${esc(up.me.version)}<small>${upLabel()}</small></div></button></div>` : ''}
     <div class="set-group">
       <div class="set-item"><div class="lbl">Kho dữ liệu<small>${S.demo ? 'Trên thiết bị này' : `github.com/${esc(S.cfg.owner)}/${esc(S.cfg.repo)}`}</small></div></div>
       ${S.demo ? '' : '<button class="set-item" data-a="storage"><div class="lbl">Dung lượng</div></button>'}
@@ -5807,7 +5878,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 4.3</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 4.4</p>
   </div></div>`;
   const pr = $('#petrem');
   if (pr) pr.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) { LS.set('petRemind', +b.dataset.r); syncReminders(); renderSettings(); } };
@@ -5841,6 +5912,7 @@ function renderSettings() {
     if (!a) return;
     const act = a.dataset.a;
     if (act === 'names') namesForm();
+    if (act === 'update') { if (!up.on) { try { await findUpdate(true); } catch (x) { return toast(x.message); } again(); if (!up.on) return toast('Đang dùng bản mới nhất'); } upSheet(); }
     if (act === 'giphy') giphyForm();
     if (act === 'wire') wireForm();
     if (act === 'gemini') geminiForm();

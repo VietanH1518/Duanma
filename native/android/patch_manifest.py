@@ -12,6 +12,8 @@ perms = [
     'android.permission.WAKE_LOCK',
     'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
     'android.permission.USE_BIOMETRIC',
+    'android.permission.REQUEST_INSTALL_PACKAGES',
+    'android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION',
 ]
 add = ''.join(f'    <uses-permission android:name="{p}" />\n' for p in perms if p not in s)
 s = s.replace('</manifest>', add + '</manifest>')
@@ -42,6 +44,9 @@ comp = '''
                 android:name="android.appwidget.provider"
                 android:resource="@xml/mood_widget" />
         </receiver>
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="false" />
         <receiver
             android:name=".BootReceiver"
             android:exported="false">
