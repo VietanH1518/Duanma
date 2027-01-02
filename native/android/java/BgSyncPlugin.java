@@ -68,10 +68,10 @@ public class BgSyncPlugin extends Plugin {
         ed.putString("mode", mode);
         boolean wipe = call.getBoolean("wipe", false);
         if (wipe || ("off".equals(mode) && !MoodWidget.any(ctx))) {
-            ed.remove("token");
+            ed.remove("token").remove("live");
             if (wipe) ed.remove("mood").remove("otherName");
         } else {
-            String[] keys = { "owner", "repo", "branch", "token", "me", "other", "meName", "otherName" };
+            String[] keys = { "owner", "repo", "branch", "token", "me", "other", "meName", "otherName", "live" };
             for (String k : keys) {
                 String v = call.getString(k);
                 if (v != null) ed.putString(k, v);

@@ -10,6 +10,7 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Gửi chữ, emoji, đường link, ảnh, ảnh động GIF
 - Bộ sticker có sẵn, emoji cỡ lớn, bộ sưu tập sticker riêng
 - Trả lời, bày tỏ cảm xúc, sửa và thu hồi tin nhắn
+- Nhắn tin tức thì qua Firebase, hiện đang nhập và đã xem ngay
 - Bình chọn nhanh ngay trong khung chat, chọn một hoặc chọn nhiều
 - Tin nhắn thoại: nhấn micro để ghi âm, tối đa 5 phút
 - GIF: tìm trên GIPHY, lưu GIF yêu thích, tải GIF từ máy
@@ -150,6 +151,18 @@ Trong **Cài đặt → Thông báo khi đóng ứng dụng** có ba chế độ
 
 Khi máy để yên lâu, Android có thể gom các lần kiểm tra lại, thông báo sẽ đến chậm vài phút. Lần kiểm tra không có gì mới không tốn lượt GitHub API.
 
+## Nhắn tin tức thì
+
+Không bắt buộc. Khi chưa thiết lập, tin nhắn đi qua GitHub như bình thường.
+
+1. Vào Firebase Console, tạo dự án, mở **Realtime Database** và tạo cơ sở dữ liệu.
+2. Trong ứng dụng vào **Cài đặt → Nhắn tin tức thì**, dán địa chỉ cơ sở dữ liệu rồi bấm **Kết nối**.
+3. Bấm **Chép quy tắc**, dán đè vào mục **Rules** của Firebase rồi bấm **Publish**.
+
+Máy còn lại tự nhận cấu hình. Tin được mã hoá trên máy trước khi gửi, khoá nằm trong repo dữ liệu. Firebase chỉ chuyển tin và giữ bản đã mã hoá khoảng ba ngày, lịch sử đầy đủ vẫn ở GitHub. Nếu Firebase gián đoạn, ứng dụng tự quay về GitHub.
+
+Chế độ **Tức thì** trên Android cũng dùng kết nối này để biết có tin mới khi ứng dụng đã đóng.
+
 ## Thông báo trên iPhone
 
 Cần iOS 16.4 trở lên và đã thêm ứng dụng vào màn hình chính. Mở ứng dụng từ biểu tượng đó, vào **Cài đặt**, bật **Thông báo khi đóng ứng dụng**.
@@ -218,6 +231,7 @@ stories/<dự án>/<id>.mp4  ảnh, video gốc và ảnh thu nhỏ
 members.json              tên hiển thị
 mood.json                 trạng thái hiện trên widget
 push.json                 máy đã bật thông báo và khoá gửi
+live.json                 địa chỉ Firebase, mã phòng và khoá mã hoá
 state/u1.json             mốc đã xem của từng người
 ```
 

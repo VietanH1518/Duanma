@@ -975,3 +975,5 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .act-card b { display: block; font-size: 15px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .act-card small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
 .act-card i { flex: none; font-style: normal; font-weight: 700; font-size: 13px; color: var(--accent); }
+.code-box.rules { white-space: pre; overflow-x: auto; max-height: 150px; margin: 0; word-break: normal; font-size: 11px; line-height: 1.45; }
+.note-ok { color: var(--ok, #16a34a); font-size: 14px; font-weight: 600; margin-bottom: 12px; }

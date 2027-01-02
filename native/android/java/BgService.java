@@ -11,6 +11,11 @@ import android.os.PowerManager;
 public class BgService extends Service {
 
     static final long INTERVAL = 30000;
+    static final long CALM = 120000;
+    static final long[] BURST = { 1200, 2500, 5000 };
+    private final Object gate = new Object();
+    private int burst;
+    private BgLive live;
     private Thread worker;
     private volatile boolean running;
 
@@ -59,21 +64,52 @@ public class BgService extends Service {
                     } finally {
                         if (wl.isHeld()) wl.release();
                     }
-                    try {
-                        Thread.sleep(INTERVAL);
-                    } catch (InterruptedException e) {
-                        break;
+                    synchronized (gate) {
+                        try {
+                            if (burst == 0) gate.wait(live != null && live.ok() ? CALM : INTERVAL);
+                        } catch (InterruptedException e) {
+                            break;
+                        }
                     }
+                    if (!hold()) break;
                 }
             }, "duanma-bg");
+            live = new BgLive(() -> BgPoller.prefs(BgService.this).getString("live", ""), () -> {
+                try {
+                    pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "duanma:live").acquire(12000);
+                } catch (Exception ignored) {
+                }
+                synchronized (gate) {
+                    burst = BURST.length;
+                    gate.notifyAll();
+                }
+            });
             worker.start();
+            live.start();
         }
         return START_STICKY;
+    }
+
+    private boolean hold() {
+        long pause;
+        synchronized (gate) {
+            if (burst == 0) return true;
+            pause = BURST[BURST.length - burst];
+            burst--;
+        }
+        try {
+            Thread.sleep(pause);
+            return true;
+        } catch (InterruptedException e) {
+            return false;
+        }
     }
 
     @Override
     public void onDestroy() {
         running = false;
+        if (live != null) live.quit();
+        live = null;
         if (worker != null) worker.interrupt();
         worker = null;
         super.onDestroy();

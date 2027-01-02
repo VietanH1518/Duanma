@@ -10,6 +10,7 @@ import { checkKey } from './gem.js';
 import { BOT, DEF, TONE, SIZE, pack, nearby, paintTag, isAsk, thread, answer, unlock } from './matcha.js';
 import { quick, told } from './deed.js';
 import { makeKeys, parcel } from './push.js';
+import { Live, RULES, cleanUrl, newRoom, probe, spot } from './live.js';
 import { COLORS, MOODS, ICONS, ink, okColor, moodOf, sameMood, linkCode } from './mood.js';
 import { ROOMS, ROOM, SCENE, HOME, HOME_ITEMS, HOME_CATS, HOME_OPT, ROOM_CATS, homeKey, homeOn, homeThumb, homePreview, mountDefs, drawRoom, setActor } from './rooms.js';
 
@@ -165,7 +166,7 @@ const S = {
   openProject: null, filter: 'all', projView: 'tasks',
   stories: {}, storyShas: {}, storyQ: new Map(),
   replyTo: null, picker: null, pickerTab: 'emoji',
-  pet: null, petSha: null, pins: [], pinSha: null, oldDays: new Map(), mood: {}, moodSha: null, push: {}, pushSha: null,
+  pet: null, petSha: null, pins: [], pinSha: null, oldDays: new Map(), mood: {}, moodSha: null, push: {}, pushSha: null, wire: {}, wireSha: null, fast: new Map(),
   gifs: [], gifSha: null, prefs: {}, prefsSha: null, gifRes: null, gifErr: '', gifSaved: false,
   online: true, lastSync: 0, syncing: false, ready: false,
   notifiedTs: 0, asks: new Map(),
@@ -382,7 +383,7 @@ function saveCache() {
   if (S.demo || !S.restored) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const pending = [...S.pending.values()].map(({ localUrl, ...p }) => p);
+    const pending = [...S.pending.values()].map(({ localUrl, tried, ...p }) => p);
     idbSet(cacheKey(), {
       v: 1, at: Date.now(),
       store: S.store.exportState(),
@@ -392,7 +393,7 @@ function saveCache() {
       members: S.members, membersSha: S.membersSha,
       reads: S.reads, readShas: S.readShas,
       stories: S.stories, storyShas: S.storyShas,
-      pet: S.pet, petSha: S.petSha, pins: S.pins, pinSha: S.pinSha, mood: S.mood, moodSha: S.moodSha, push: S.push, pushSha: S.pushSha,
+      pet: S.pet, petSha: S.petSha, pins: S.pins, pinSha: S.pinSha, mood: S.mood, moodSha: S.moodSha, push: S.push, pushSha: S.pushSha, wire: S.wire, wireSha: S.wireSha, fast: [...S.fast],
       gifs: S.gifs, gifSha: S.gifSha, prefs: S.prefs, prefsSha: S.prefsSha,
       pending,
     });
@@ -415,6 +416,7 @@ async function restoreCache() {
   S.pins = c.pins || []; S.pinSha = c.pinSha;
   S.mood = c.mood || {}; S.moodSha = c.moodSha; S._moodSeen = true;
   S.push = c.push || {}; S.pushSha = c.pushSha;
+  S.wire = c.wire || {}; S.wireSha = c.wireSha; S.fast = new Map(c.fast || []);
   S.gifs = c.gifs || []; S.gifSha = c.gifSha; S.prefs = c.prefs || {}; S.prefsSha = c.prefsSha;
   for (const p of c.pending || []) {
     const q = { ...p, status: 'sending' };
@@ -429,6 +431,7 @@ async function restoreCache() {
   if (S.pinSha) blobs.push([S.pinSha, S.pins]);
   if (S.moodSha) blobs.push([S.moodSha, S.mood]);
   if (S.pushSha) blobs.push([S.pushSha, S.push]);
+  if (S.wireSha) blobs.push([S.wireSha, S.wire]);
   if (S.pet) blobs.push([S.petSha, S.pet]);
   S.store.seed(c.store, blobs);
   S.lastSync = c.at;
@@ -443,6 +446,7 @@ async function afterUnlock() {
   S.other = UIDS.find((u) => u !== me);
   if (!S.store) S.store = new GitHubStore(S.cfg);
   pushHook();
+  liveHook();
   S.notifiedTs = Date.now();
   renderShell();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -451,6 +455,7 @@ async function afterUnlock() {
     S.ready = true;
     renderAll();
     scrollChatBottom();
+    liveSync();
   }
   try {
     if (!S.demo && (!S.cfg.branch || !S.store.head)) await S.store.init();
@@ -470,6 +475,7 @@ async function afterUnlock() {
   renderAll();
   scrollChatBottom();
   scheduleSync();
+  liveSync();
   pushStart();
   setTimeout(dailyBrief, 1500);
 }
@@ -578,7 +584,7 @@ async function bgConfigure(mode) {
   try {
     S.bg = await BG.configure({
       mode, owner: S.cfg.owner, repo: S.cfg.repo, branch: S.store.branch || 'main', token: S.cfg.token,
-      me: S.me, other: S.other, meName: nameOf(S.me), otherName: nameOf(S.other),
+      me: S.me, other: S.other, meName: nameOf(S.me), otherName: nameOf(S.other), live: S.wire.url ? spot(S.wire) : '',
       head: S.store.head || '', ts: String(maxSeenTs()),
     });
   } catch (e) { console.warn(e); }
@@ -633,9 +639,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { LS.set('hiddenAt', Date.now()); return; }
   lockCheck();
   if (S._pin) { S._pin = 0; bgConfigure().then(pushMood); }
+  if (live.on) live.on.wake();
   if (S.ready) { scheduleSync(50); markRead(); setTimeout(dailyBrief, 800); for (const [id, a] of S.asks) if (a.err && !a.again) { a.again = 1; askMatcha(id); } }
 });
-window.addEventListener('online', () => S.ready && scheduleSync(50));
+window.addEventListener('online', () => { if (!S.ready) return; scheduleSync(50); if (live.on) live.on.connect(); flushOutbox(); });
 window.addEventListener('storage', (e) => { if (S.demo && e.key === 'duanma_demo_db') scheduleSync(30); });
 
 function handleSyncError(e) {
@@ -645,6 +652,93 @@ function handleSyncError(e) {
   if (e.status === 401) toast('Token GitHub không hợp lệ hoặc đã hết hạn. Hãy tạo mã cấu hình mới.', 5000);
   else if ((e.status === 404 || e.status === 409) && !S.demo) S.store.init().catch(() => {});
   else if (e.status === 403 || e.status === 429) { S.store.rateRemaining = 0; toast('Đã dùng hết lượt GitHub API trong giờ này, ứng dụng sẽ đồng bộ chậm lại', 5000); }
+}
+
+function freshNews(before) {
+  const fresh = allMessages().filter((m) => !before.has(m.id) && m.from !== S.me && m.ts > S.notifiedTs);
+  if (!fresh.length) return;
+  S.notifiedTs = Math.max(...fresh.map((m) => m.ts));
+  notifyIncoming(fresh[fresh.length - 1]);
+}
+
+const live = { on: null, sig: '', dev: uid(), typed: 0, seen: 0 };
+const isLive = () => !!live.on && live.on.up;
+const waits = (id) => { const p = S.pending.get(id); return !!p && !p.live; };
+const plain = ({ status, localUrl, upload, live: a, tried, ...m }) => m;
+const liveText = () => (!S.wire.url ? 'Chưa thiết lập' : isLive() ? 'Đã kết nối' : 'Chưa kết nối, đang dùng GitHub');
+const liveSend = (o, quiet) => (isLive() ? live.on.send({ ...o, u: S.me, d: live.dev }, quiet) : Promise.reject(new Error('Chưa kết nối')));
+
+function liveSync() {
+  const c = S.demo ? {} : S.wire || {}, sig = c.url ? `${c.url}|${c.room}|${c.key}` : '';
+  if (sig === live.sig) return;
+  const first = live.sig;
+  if (live.on) live.on.close();
+  live.on = null;
+  live.sig = sig;
+  if (sig) {
+    live.on = new Live(c, {
+      since: () => Math.max(Date.now() - 864e5, LS.get('liveAt', 0) - 6e5),
+      take: liveTake,
+      state: (up) => {
+        if (up) { LS.set('liveAt', Date.now()); flushOutbox(); scheduleSync(50); if (Date.now() - LS.get('liveTrim', 0) > 864e5) { LS.set('liveTrim', Date.now()); live.on.trim().catch(() => {}); } }
+        const row = $('#live-st');
+        if (row) row.textContent = liveText();
+      },
+    });
+  }
+  if (BG && (first || S.bg)) bgConfigure();
+}
+
+function liveTake(list) {
+  const before = new Set(allMessages().map((m) => m.id));
+  let chat = 0, bell = 0;
+  for (const { o, at } of list) {
+    if (!o || o.d === live.dev) continue;
+    const late = Date.now() - at, m = o.m;
+    if (o.k === 'msg' && m && m.id && m.ts) {
+      if (!S.fast.has(m.id)) S.fast.set(m.id, { m, at });
+      if (o.u === S.other) S.typing = 0;
+      chat = 1;
+    } else if (o.k === 'up' && m && m.id && late < 6e5 && (S.fast.has(m.id) || S.msgFile.has(m.id))) { S.fast.set(m.id, { m, at, up: 1 }); chat = 1; }
+    else if (o.k === 'read' && UIDS.includes(o.u) && o.ts > (S.reads[o.u] || 0)) { S.reads[o.u] = o.ts; chat = 1; }
+    else if (o.k === 'typing' && late < 15000 && o.u === S.other) { S.typing = Date.now() + 6000; clearTimeout(live.off); live.off = setTimeout(renderTopbar, 6100); }
+    else if (o.k === 'bell' && late < 60000) bell = 1;
+  }
+  if (Date.now() - live.seen > 5000) { live.seen = Date.now(); LS.set('liveAt', live.seen); }
+  if (!S.ready) return;
+  renderTopbar();
+  if (chat) {
+    freshNews(before);
+    if (S.tab === 'chat') renderChat(); else { updateBadge(); saveCache(); }
+  }
+  if (bell) scheduleSync(10);
+}
+
+function liveQueue() {
+  if (!isLive()) return;
+  for (const p of S.pending.values()) {
+    if (p.live || p.tried || p.status !== 'sending' || (p.upload && !p.upload.done)) continue;
+    p.tried = 1;
+    const m = plain(p);
+    liveSend({ k: 'msg', m }).then(() => { p.live = 1; if (p.status === 'error') { p.status = 'sending'; flushOutbox(); } pushMsgs([m]); if (S.tab === 'chat' && S.pending.has(p.id)) renderChat(); }).catch(() => {});
+  }
+}
+
+function liveHook() {
+  if (S.demo || S.store._rung) return;
+  const up = S.store.update.bind(S.store);
+  S.store._rung = 1;
+  S.store.update = async (path, ...rest) => {
+    const r = await up(path, ...rest);
+    if (r && isLive() && !/^(chat|state)\/|^live\.json$/.test(path)) { clearTimeout(live.ring); live.ring = setTimeout(() => liveSend({ k: 'bell' }).catch(() => {}), 150); }
+    return r;
+  };
+}
+
+function liveTyping() {
+  if (!isLive() || Date.now() - live.typed < 3500) return;
+  live.typed = Date.now();
+  liveSend({ k: 'typing' }, true).catch(() => {});
 }
 
 async function sync(force = false) {
@@ -677,11 +771,12 @@ async function sync(force = false) {
     watch('stickers.json', 'stickSha', [], (d) => { S.stickers = d; });
     for (const u of UIDS) {
       const path = `state/${u}.json`, sha = st.files.get(path);
-      if (sha && sha !== S.readShas[u]) jobs.push(st.readJson(path, {}).then((d) => { S.reads[u] = d.lastRead || 0; S.readShas[u] = sha; }));
+      if (sha && sha !== S.readShas[u]) jobs.push(st.readJson(path, {}).then((d) => { S.reads[u] = Math.max(S.reads[u] || 0, d.lastRead || 0); S.readShas[u] = sha; }));
     }
     watch('members.json', 'membersSha', {}, (d) => { S.members = d; });
     watch('gifs.json', 'gifSha', [], (d) => { S.gifs = d; });
     watch('pins.json', 'pinSha', [], (d) => { S.pins = d; });
+    watch('live.json', 'wireSha', {}, (d) => { S.wire = d || {}; if (S.ready) liveSync(); });
     watch('push.json', 'pushSha', {}, (d) => { S.push = d || {}; });
     watch('mood.json', 'moodSha', {}, (d) => { const o = moodOf(S.mood, S.other), n = moodOf(d, S.other); S.mood = d || {}; pushMood(); if (S._moodSeen && n && (!o || o.at !== n.at)) moodNews(n); });
     watch('pet.json', 'petSha', null, (d) => { S.pet = d; });
@@ -705,11 +800,7 @@ async function sync(force = false) {
       }
     }
 
-    const fresh = allMessages().filter((m) => !beforeIds.has(m.id) && m.from !== S.me && m.ts > S.notifiedTs);
-    if (fresh.length) {
-      S.notifiedTs = Math.max(...fresh.map((m) => m.ts));
-      notifyIncoming(fresh[fresh.length - 1]);
-    }
+    freshNews(beforeIds);
     S._moodSeen = true;
     if (S.ready) renderAll();
     bgSetHead();
@@ -796,8 +887,11 @@ function pushOut(n) {
   return Promise.all(pushSubs(S.other).map((s) => pushTo(s, n)));
 }
 
+const pushed = new Set();
 function pushMsgs(list) {
   for (const e of list) {
+    if (pushed.has(e.id)) continue;
+    pushed.add(e.id);
     const b = e.kind === 'react' ? e.emoji && `Đã bày tỏ ${e.emoji} về một tin nhắn` : e.kind ? '' : brief(e);
     if (b) pushOut({ t: nameOf(e.from), b, o: 'chat', g: e.id });
   }
@@ -845,9 +939,11 @@ function allMessages() {
   const map = new Map();
   const reacts = [];
   const votes = [];
+  const ids = new Set();
   S.msgFile.clear();
   for (const [path, arr] of S.days) {
     for (const m of arr) {
+      ids.add(m.id);
       if (m.kind === 'react') reacts.push(m);
       else if (m.kind === 'vote') votes.push(m);
       else { map.set(m.id, m); S.msgFile.set(m.id, path); }
@@ -857,6 +953,16 @@ function allMessages() {
     if (m.kind === 'react') reacts.push(m);
     else if (m.kind === 'vote') votes.push(m);
     else if (!map.has(m.id)) map.set(m.id, m);
+  }
+  for (const [id, f] of S.fast) {
+    const age = Date.now() - f.at;
+    if (ids.has(id)) {
+      if (!f.up || age > 6e5 || JSON.stringify(map.get(id)) === JSON.stringify(f.m)) S.fast.delete(id);
+      else map.set(id, f.m);
+    } else if (age > 1728e5) S.fast.delete(id);
+    else if (f.m.kind === 'react') reacts.push(f.m);
+    else if (f.m.kind === 'vote') votes.push(f.m);
+    else map.set(id, f.m);
   }
   if (votes.length) {
     const seenV = new Set();
@@ -903,11 +1009,12 @@ function markRead() {
   if (lastTs <= LS.get('lastRead', 0)) { updateBadge(); return; }
   LS.set('lastRead', lastTs);
   updateBadge();
+  liveSend({ k: 'read', ts: lastTs }, true).catch(() => {});
   clearTimeout(readTimer);
   const write = () => {
     if ((S.reads[S.me] || 0) >= lastTs || !msgs.some((m) => m.from === S.other && m.ts > (S.reads[S.me] || 0))) return;
     if (S.pending.size) { readTimer = setTimeout(write, 1500); return; }
-    const wait = (S.lastReadWrite || 0) + 20000 - Date.now();
+    const wait = (S.lastReadWrite || 0) + (isLive() ? 60000 : 20000) - Date.now();
     if (wait > 0) { readTimer = setTimeout(write, wait); return; }
     S.lastReadWrite = Date.now();
     const path = `state/${S.me}.json`;
@@ -978,8 +1085,9 @@ function renderTopbar() {
   if (!tb) return;
   const status = S.online ? `<span class="dot"></span>Đã đồng bộ ${S.lastSync ? hhmm(S.lastSync) : ''}` : '<span class="dot off"></span>Mất kết nối, đang thử lại';
   if (S.tab === 'chat') {
+    const note = S.typing > Date.now() ? '<span class="dot"></span>Đang nhập…' : status;
     tb.innerHTML = `<div class="avatar ${avatarCls(S.other)}">${esc(initials(nameOf(S.other)))}</div>
-      <div class="title"><div class="who-row"><b>${esc(nameOf(S.other))}</b>${moodPill(moodOf(S.mood, S.other))}</div><small>${status}</small></div>
+      <div class="title"><div class="who-row"><b>${esc(nameOf(S.other))}</b>${moodPill(moodOf(S.mood, S.other))}</div><small>${note}</small></div>
       <button class="icon-btn bot-btn" id="tb-bot" title="Matcha" aria-label="Matcha">${I.matcha}</button>
       <button class="icon-btn" id="tb-find" title="Tìm tin nhắn">${I.search}</button>
       <button class="icon-btn" id="tb-sync" title="Đồng bộ">${I.sync}</button>`;
@@ -1054,7 +1162,7 @@ function renderChat() {
   let html = olderAvail ? '<button class="btn ghost small load-older" id="older">Xem tin nhắn cũ hơn</button>' : '';
   if (!msgs.length) html += `<div class="empty"><div class="big">💬</div>Chưa có tin nhắn nào</div>`;
   let lastDay = '', prev = null;
-  const myLast = [...msgs].reverse().find((m) => m.from === S.me && !S.pending.has(m.id));
+  const myLast = [...msgs].reverse().find((m) => m.from === S.me && !waits(m.id));
   const otherRead = S.reads[S.other] || 0;
   S._told = new Set(msgs.filter((m) => m.from === BOT && m.replyTo).map((m) => m.replyTo));
   for (const m of msgs) {
@@ -1127,11 +1235,11 @@ function renderMsg(m, mine, cont, seen, last, near) {
   const p = S.pending.get(m.id);
   let meta = '';
   if (p && p.status === 'error') meta = `<div class="meta err">Chưa gửi được · <button class="link" data-retry="${m.id}">Gửi lại</button> · <button class="link" data-drop="${m.id}">Bỏ</button></div>`;
-  else if (p) meta = '<div class="meta sending">Đang gửi</div>';
+  else if (p && !p.live) meta = '<div class="meta sending">Đang gửi</div>';
   else if (seen) meta = `<div class="meta">${hhmm(m.ts)} · Đã xem</div>`;
   else if (last) meta = `<div class="meta">${hhmm(m.ts)} · Đã gửi</div>`;
   else if (!cont || mine) meta = `<div class="meta">${hhmm(m.ts)}</div>`;
-  if (bot && !m.deleted && !p) meta = `<div class="meta">${hhmm(m.ts)} · <button class="link" data-rep="${m.id}">Trả lời</button></div>`;
+  if (bot && !m.deleted && !(p && !p.live)) meta = `<div class="meta">${hhmm(m.ts)} · <button class="link" data-rep="${m.id}">Trả lời</button></div>`;
   if (mine && !(p && p.status === 'error') && !S._told.has(m.id) && isAsk(m, S._msgIndex)) {
     const a = S.asks.get(m.id);
     if (a && a.nokey && !S.prefs.geminiKey) meta += '<div class="meta">Matcha cần khoá Gemini · <button class="link" data-gkey="1">Thêm khoá</button></div>';
@@ -1164,7 +1272,7 @@ function bindComposer() {
   const grow = () => { txt.style.height = 'auto'; txt.style.height = Math.min(txt.scrollHeight, 140) + 'px'; comp.classList.toggle('has-text', !!txt.value.trim()); };
   const chip = $('#at-chip'), atWord = () => { const m = txt.value.slice(0, txt.selectionStart).match(/(?:^|\s)@([a-z]*)$/i); return m && 'matcha'.startsWith(m[1].toLowerCase()) && m[1].length < 6 ? m[1] : null; };
   const offer = () => chip.classList.toggle('hidden', atWord() == null);
-  txt.addEventListener('input', () => { grow(); offer(); });
+  txt.addEventListener('input', () => { grow(); offer(); if (txt.value.trim()) liveTyping(); });
   txt.addEventListener('blur', () => setTimeout(() => chip.classList.add('hidden'), 150));
   chip.onmousedown = (e) => e.preventDefault();
   chip.onclick = () => {
@@ -1320,27 +1428,30 @@ function applyFile(path, arr) {
 }
 
 let flushing = false;
+let later = 0;
 async function flushOutbox() {
+  liveQueue();
   if (flushing) return;
   flushing = true;
   try {
     for (;;) {
       const batch = [...S.pending.values()].filter((p) => p.status === 'sending');
       if (!batch.length) break;
-      let failed = null;
+      let failed = null, lost = 0;
       for (const p of batch) {
         if (!p.upload || p.upload.done) continue;
         try {
           const upath = p.upload.path || p.img.path;
           await S.store.putBinary(upath, p.upload.b64, `${nameOf(S.me)}: ${p.type === 'audio' ? 'ghi âm' : 'ảnh'}`, p.upload.mime);
           p.upload.done = true;
+          liveQueue();
           if (p.localUrl) imgUrlCache.set(upath, p.localUrl);
-        } catch (e) { p.status = 'error'; failed = e; }
+        } catch (e) { p.status = 'error'; failed = e; lost = 1; }
       }
       const groups = new Map();
       for (const p of batch) {
         if (p.status !== 'sending') continue;
-        const { status, localUrl, upload, ...entry } = p;
+        const entry = plain(p);
         const path = `${dayKey(entry.ts)}/${S.me}.json`;
         if (!groups.has(path)) groups.set(path, []);
         groups.get(path).push(entry);
@@ -1354,12 +1465,14 @@ async function flushOutbox() {
           petCountMsgs(entries.filter((e) => !e.kind && e.from !== BOT).length);
         } catch (e) {
           failed = e;
-          entries.forEach((x) => { const p = S.pending.get(x.id); if (p) p.status = 'error'; });
+          entries.forEach((x) => { const p = S.pending.get(x.id); if (p && !p.live) { p.status = 'error'; lost = 1; } });
         }
       }
       if (failed) {
         console.warn(failed);
-        toast(failed.offline ? 'Không có mạng, tin nhắn chưa gửi được' : 'Gửi lỗi: ' + failed.message);
+        if (lost) toast(failed.offline ? 'Không có mạng, tin nhắn chưa gửi được' : 'Gửi lỗi: ' + failed.message);
+        clearTimeout(later);
+        later = setTimeout(flushOutbox, 6000);
         [...S.pending.values()].filter((p) => (p.kind === 'react' || p.kind === 'vote') && p.status === 'error').forEach((p) => S.pending.delete(p.id));
       }
       if (S.tab === 'chat') renderChat();
@@ -1374,6 +1487,7 @@ function retrySend(id) {
   const p = S.pending.get(id);
   if (!p) return;
   p.status = 'sending';
+  p.tried = 0;
   renderChat();
   flushOutbox();
 }
@@ -1396,11 +1510,19 @@ $('#file-image').addEventListener('change', async (e) => {
 
 async function updateMessage(id, fn, label) {
   allMessages();
-  const path = S.msgFile.get(id);
-  if (!path) return;
-  const local = S.days.get(path).find((x) => x.id === id);
-  if (local) fn(local);
+  const soon = S.pending.get(id) || (S.fast.get(id) || {}).m;
+  let path = S.msgFile.get(id);
+  if (!path && !soon) return;
+  const local = path ? S.days.get(path).find((x) => x.id === id) : soon;
+  if (local) {
+    fn(local);
+    const m = JSON.parse(JSON.stringify(plain(local)));
+    if (!path || S.fast.has(id)) S.fast.set(id, { m, at: Date.now(), up: 1 });
+    liveSend({ k: 'up', m }, true).catch(() => {});
+  }
   renderChat();
+  for (let k = 0; !path && k < 60; k++) { await new Promise((z) => setTimeout(z, 500)); allMessages(); path = S.msgFile.get(id); }
+  if (!path) return toast('Chưa lưu được thay đổi, thử lại sau nhé');
   try {
     const arr = await S.store.update(path, (a) => { const t = a.find((x) => x.id === id); if (t) fn(t); return a; }, [], label);
     applyFile(path, arr);
@@ -1420,7 +1542,7 @@ function react(id, emoji) {
 
 function vote(id, opt) {
   const m = allMessages().find((x) => x.id === id);
-  if (!m || !m.poll || S.pending.has(id)) return;
+  if (!m || !m.poll || waits(id)) return;
   const cur = (m.votes && m.votes[S.me]) || [];
   const next = m.poll.multi ? (cur.includes(opt) ? cur.filter((x) => x !== opt) : [...cur, opt]) : (cur.includes(opt) ? [] : [opt]);
   if (navigator.vibrate) navigator.vibrate(10);
@@ -1478,7 +1600,7 @@ function editMessage(m) {
 
 function messageMenu(id) {
   const m = allMessages().find((x) => x.id === id);
-  if (!m || S.pending.has(id) || m.deleted) return;
+  if (!m || waits(id) || m.deleted) return;
   const mine = m.from === S.me;
   const R = ['👍', '❤️', '😂', '😮', '😢', '✅'];
   const my = m.reactions && m.reactions[S.me];
@@ -2508,6 +2630,39 @@ function matchaForm() {
         toast('Đã lưu cài đặt Matcha');
         renderAll();
       } catch (e) { b.disabled = false; $('#err', sh).textContent = e.message; }
+    };
+  });
+}
+
+function wireForm() {
+  const had = S.wire.url;
+  openSheet(`<h3>Nhắn tin tức thì</h3>
+    <label class="field"><span>Địa chỉ Realtime Database</span><input class="input" id="wu" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://ten-du-an.firebasedatabase.app" value="${esc(had || '')}"></label>
+    <div class="field"><span>Quy tắc bảo mật, dán vào mục Rules</span><pre class="code-box rules">${esc(RULES)}</pre><button class="btn ghost small" id="wc">Chép quy tắc</button></div>
+    <div class="note-ok hidden" id="fine"></div><div class="err" id="err"></div>
+    <div class="actions">${had ? '<button class="btn ghost" id="woff">Tắt</button>' : '<button class="btn ghost" id="cancel">Huỷ</button>'}<button class="btn" id="save">${had ? 'Kiểm tra' : 'Kết nối'}</button></div>`, (sh, close) => {
+    const err = $('#err', sh), fine = $('#fine', sh), go = $('#save', sh);
+    const put = async (fn) => { S.wire = await S.store.update('live.json', fn, {}, 'Kết nối: cập nhật'); S.wireSha = S.store.files.get('live.json'); liveSync(); saveCache(); if (S.tab === 'settings') renderSettings(); };
+    $('#wc', sh).onclick = () => copyText(RULES);
+    const no = $('#cancel', sh), off = $('#woff', sh);
+    if (no) no.onclick = close;
+    if (off) off.onclick = async () => { if (!confirm('Tắt nhắn tin tức thì?')) return; try { await put(() => ({})); close(); toast('Đã tắt'); } catch (e) { err.textContent = e.message; } };
+    go.onclick = async () => {
+      const url = cleanUrl($('#wu', sh).value);
+      err.textContent = '';
+      fine.classList.add('hidden');
+      if (!url) return (err.textContent = 'Địa chỉ cần có dạng https://ten-du-an.firebasedatabase.app');
+      go.disabled = true;
+      const c = { url, ...(S.wire.room ? { room: S.wire.room, key: S.wire.key } : newRoom()) };
+      try {
+        const r = await probe(c);
+        if (!r.ok) return (err.textContent = r.why);
+        if (S.wire.url !== url) await put((d) => (d.url === url ? d : { ...c, at: Date.now() }));
+        fine.textContent = `Đã kết nối, ${r.ms} ms`;
+        fine.classList.remove('hidden');
+        if (no) { no.textContent = 'Xong'; go.textContent = 'Kiểm tra'; }
+        if (r.open) err.textContent = 'Cơ sở dữ liệu đang mở cho mọi người, hãy dán quy tắc ở trên vào mục Rules rồi bấm Publish';
+      } catch (e) { err.textContent = e.message; } finally { go.disabled = false; }
     };
   });
 }
@@ -5292,6 +5447,7 @@ function renderSettings() {
       <button class="set-item" data-a="petrates"><div class="lbl">Tốc độ thú cưng</div></button>
       <button class="set-item" data-a="giphy"><div class="lbl">GIF trên mạng<small>${S.prefs.giphyKey ? 'Đã có khoá GIPHY' : 'Chưa có khoá GIPHY'}</small></div></button>
       <button class="set-item" data-a="matcha"><div class="lbl">Trợ lý Matcha<small>${TONE[(S.prefs.matcha || {}).tone || DEF.tone][0]} · ${SIZE[(S.prefs.matcha || {}).size || DEF.size][0]}</small></div></button>
+      ${S.demo ? '' : `<button class="set-item" data-a="wire"><div class="lbl">Nhắn tin tức thì<small id="live-st">${liveText()}</small></div></button>`}
       <button class="set-item" data-a="gemini"><div class="lbl">Khoá Gemini<small>${S.prefs.geminiKey ? 'Đã có khoá Gemini' : 'Chưa có khoá Gemini'}</small></div></button>
       <div class="set-item"><div class="lbl">Nhắc việc mỗi ngày</div>
         ${remOn() ? `<input class="input rem-time" id="remt" type="time" value="${esc(remTime())}">` : ''}
@@ -5312,7 +5468,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 4.0</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 4.1</p>
   </div></div>`;
   const pr = $('#petrem');
   if (pr) pr.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) { LS.set('petRemind', +b.dataset.r); syncReminders(); renderSettings(); } };
@@ -5347,6 +5503,7 @@ function renderSettings() {
     const act = a.dataset.a;
     if (act === 'names') namesForm();
     if (act === 'giphy') giphyForm();
+    if (act === 'wire') wireForm();
     if (act === 'gemini') geminiForm();
     if (act === 'matcha') passGate(matchaForm);
     if (act === 'petrates') petRatesForm();
