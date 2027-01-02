@@ -1062,3 +1062,21 @@ a.act-card, .act-card + .act-card { margin-top: 8px; }
 .up-bar i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--accent); transition: width .2s; }
 .up-msg { min-height: 20px; margin: 8px 0 12px; font-size: 14px; color: var(--muted); }
 .up-msg.bad { color: var(--danger); }
+.pic-a .avatar.a, .pic-a .pv.a { background: var(--pic-a) center / cover; color: transparent; }
+.pic-b .avatar.b, .pic-b .pv.b { background: var(--pic-b) center / cover; color: transparent; }
+.msg:not(.mine) { margin-left: 36px; }
+.mrow { position: relative; display: flex; flex-direction: column; }
+.mface { position: absolute; left: -36px; bottom: 0; width: 28px; height: 28px; font-size: 11px; }
+.mface::after { content: ''; position: absolute; inset: -6px -4px; }
+.mface.bot { background: var(--bot); }
+.mface.bot svg { width: 20px; height: 20px; }
+.face-me { position: relative; flex: none; }
+.face-me .avatar { width: 52px; height: 52px; font-size: 19px; }
+.face-me i { position: absolute; right: -4px; bottom: -3px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--text); border: 2px solid var(--surface); }
+.face-me svg { width: 12px; height: 12px; }
+.face-big { display: grid; place-items: center; padding: 6px 0 20px; }
+.face-big .avatar { width: 148px; height: 148px; font-size: 52px; }
+.crop { position: relative; width: min(300px, 100%); aspect-ratio: 1; margin: 0 auto; border-radius: 18px; overflow: hidden; background: #000; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.crop img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
+.crop::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 200px rgba(0, 0, 0, .5); pointer-events: none; }
+.crop-bar { display: block; width: min(300px, 100%); height: 36px; margin: 8px auto 10px; accent-color: var(--accent); }

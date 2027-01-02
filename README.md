@@ -21,6 +21,7 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Cài đặt Matcha: điều nên biết, giọng nói, độ dài, cách xưng hô, yêu cầu riêng, đọc tin nhắn gần đây, hỏi thử trước khi lưu
 - Gửi trạng thái như Đói, Thèm matcha, Mệt quá, tự tạo mẫu với icon, chữ và màu nền riêng. Người kia thấy trên widget ngoài màn hình chính và cạnh tên trong khung chat
 - Widget Android 2x1 có sẵn trong APK, widget iPhone chạy qua ứng dụng Scriptable, bấm biểu tượng Matcha trên khung chat để thêm
+- Ảnh đại diện cạnh tin nhắn của người kia và của Matcha. Đổi ảnh trong Cài đặt, kéo và phóng để căn khung tròn, chạm vào ảnh của người kia để xem lớn
 - Trạng thái đã xem, đếm tin chưa đọc
 
 **Dự án**
@@ -219,6 +220,7 @@ cd android && ./gradlew assembleDebug
 ```
 chat/2026/12/08/u1.json   tin nhắn theo ngày, mỗi người một file
 images/2026/12/<id>.jpg   ảnh
+avatars/u1-<id>.jpg      ảnh đại diện
 stickers/<id>.png         sticker riêng
 stickers.json             danh sách sticker riêng
 audio/2026/12/<id>.m4a    tin nhắn thoại
@@ -229,7 +231,7 @@ pet.json                  trạng thái thú cưng
 projects.json             dự án và nhiệm vụ
 stories/<dự án>.json      danh sách story của dự án
 stories/<dự án>/<id>.mp4  ảnh, video gốc và ảnh thu nhỏ
-members.json              tên hiển thị
+members.json              tên hiển thị và ảnh đại diện đang dùng
 mood.json                 trạng thái hiện trên widget
 push.json                 máy đã bật thông báo và khoá gửi
 map.json                  tỉnh được đánh dấu đã từng đến

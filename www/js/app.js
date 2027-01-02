@@ -10,6 +10,7 @@ import { checkKey } from './gem.js';
 import { BOT, DEF, TONE, SIZE, pack, nearby, paintTag, isAsk, thread, answer, unlock } from './matcha.js';
 import { quick, told } from './deed.js';
 import { seek, say, link, kind } from './open.js';
+import { load, cropper } from './face.js';
 import { makeKeys, parcel } from './push.js';
 import { Live, RULES, cleanUrl, newRoom, probe, spot } from './live.js';
 import { PROVINCES, REGIONS, RANKS, provOf, provsOf } from './places.js';
@@ -63,6 +64,7 @@ const I = {
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
   paw: '<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="16.5" rx="5.2" ry="4.3"/><ellipse cx="5.6" cy="11" rx="2.2" ry="2.8"/><ellipse cx="18.4" cy="11" rx="2.2" ry="2.8"/><ellipse cx="9" cy="6.6" rx="2.1" ry="2.8"/><ellipse cx="15" cy="6.6" rx="2.1" ry="2.8"/></svg>',
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 8h3.4L9 5.5h6L16.6 8H20v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>',
   playf: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.4-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
@@ -180,7 +182,7 @@ const S = {
 const imgUrlCache = new Map();
 
 const nameOf = (id) => id === BOT ? 'Matcha' : S.members[id] || (S.cfg && S.cfg.users[UIDS.indexOf(id)]) || id || '?';
-const avatarCls = (id) => (id === 'u2' ? 'b' : '');
+const avatarCls = (id) => (id === 'u2' ? 'b' : 'a');
 
 const root = $('#root');
 applyTheme(LS.get('theme', 'auto'));
@@ -360,12 +362,12 @@ function renderLogin() {
 async function renderWho() {
   if (!S.demo && !S.store) {
     S.store = new GitHubStore(S.cfg);
-    try { await S.store.init(); await S.store.snapshot(); S.members = await S.store.readJson('members.json', {}); } catch {}
+    try { await S.store.init(); await S.store.snapshot(); S.members = await S.store.readJson('members.json', {}); paintFaces(); } catch {}
   }
   authShell(`
     ${brand('Bạn là ai?', 'Chọn tên của bạn trên thiết bị này.')}
     <div class="who">
-      ${UIDS.map((id) => `<button data-u="${id}"><div class="avatar ${avatarCls(id)}">${esc(initials(nameOf(id)))}</div>${esc(nameOf(id))}</button>`).join('')}
+      ${UIDS.map((id) => `<button data-u="${id}">${avatar(id)}${esc(nameOf(id))}</button>`).join('')}
     </div>
   `);
   root.onclick = (e) => {
@@ -416,6 +418,7 @@ async function restoreCache() {
   S.projects = c.projects || { projects: [] }; S.projSha = c.projSha;
   S.stickers = c.stickers || []; S.stickSha = c.stickSha;
   S.members = c.members || {}; S.membersSha = c.membersSha;
+  paintFaces();
   S.reads = c.reads || {}; S.readShas = c.readShas || {};
   S.stories = c.stories || {}; S.storyShas = c.storyShas || {};
   S.pet = c.pet || null; S.petSha = c.petSha;
@@ -788,7 +791,7 @@ async function sync(force = false) {
       const path = `state/${u}.json`, sha = st.files.get(path);
       if (sha && sha !== S.readShas[u]) jobs.push(st.readJson(path, {}).then((d) => { S.reads[u] = Math.max(S.reads[u] || 0, d.lastRead || 0); S.readShas[u] = sha; }));
     }
-    watch('members.json', 'membersSha', {}, (d) => { S.members = d; });
+    watch('members.json', 'membersSha', {}, (d) => { S.members = d || {}; });
     watch('gifs.json', 'gifSha', [], (d) => { S.gifs = d; });
     watch('pins.json', 'pinSha', [], (d) => { S.pins = d; });
     watch('live.json', 'wireSha', {}, (d) => { S.wire = d || {}; if (S.ready) liveSync(); });
@@ -816,6 +819,7 @@ async function sync(force = false) {
       }
     }
 
+    paintFaces();
     freshNews(beforeIds);
     S._moodSeen = true;
     if (S.ready) renderAll();
@@ -1110,7 +1114,7 @@ function renderTopbar() {
   const status = S.online ? `<span class="dot"></span>Đã đồng bộ ${S.lastSync ? hhmm(S.lastSync) : ''}` : '<span class="dot off"></span>Mất kết nối, đang thử lại';
   if (S.tab === 'chat') {
     const note = S.typing > Date.now() ? '<span class="dot"></span>Đang nhập…' : status;
-    tb.innerHTML = `<div class="avatar ${avatarCls(S.other)}">${esc(initials(nameOf(S.other)))}</div>
+    tb.innerHTML = `${avatar(S.other, 'button', '', ` id="tb-face" aria-label="${esc(nameOf(S.other))}"`)}
       <div class="title"><div class="who-row"><b>${esc(nameOf(S.other))}</b>${moodPill(moodOf(S.mood, S.other))}</div><small>${note}</small></div>
       <button class="icon-btn bot-btn" id="tb-bot" title="Matcha" aria-label="Matcha">${I.matcha}</button>
       <button class="icon-btn" id="tb-find" title="Tìm tin nhắn">${I.search}</button>
@@ -1136,6 +1140,8 @@ function renderTopbar() {
   }
   const bt = $('#tb-bot');
   if (bt) bt.onclick = botMenu;
+  const fc = $('#tb-face');
+  if (fc) fc.onclick = () => seeFace(S.other);
   const mp = $('#tb-mood');
   if (mp) mp.onclick = () => moodForm();
   const fd = $('#tb-find');
@@ -1189,15 +1195,16 @@ function renderChat() {
   const myLast = [...msgs].reverse().find((m) => m.from === S.me && !waits(m.id));
   const otherRead = S.reads[S.other] || 0;
   S._told = new Set(msgs.filter((m) => m.from === BOT && m.replyTo).map((m) => m.replyTo));
-  for (const m of msgs) {
-    const dl = dayLabel(m.ts);
+  for (const [i, m] of msgs.entries()) {
+    const dl = dayLabel(m.ts), next = msgs[i + 1];
     if (dl !== lastDay) { html += `<div class="day-sep">${dl}</div>`; lastDay = dl; prev = null; }
     const mine = m.from === S.me;
     const cont = prev && prev.from === m.from && m.ts - prev.ts < 5 * 60000;
-    html += renderMsg(m, mine, cont, m === myLast && otherRead >= m.ts, m === myLast, prev && m.from === BOT && prev.id === m.replyTo);
+    const end = !next || next.from !== m.from || next.ts - m.ts >= 5 * 60000 || dayLabel(next.ts) !== dl;
+    html += renderMsg(m, mine, cont, m === myLast && otherRead >= m.ts, m === myLast, prev && m.from === BOT && prev.id === m.replyTo, end);
     prev = m;
   }
-  if ([...S.asks.values()].some((a) => a.wait)) html += '<div class="msg bot first-in-group"><div class="bot-name">' + I.matcha + 'Matcha</div><div class="bubble typing" aria-label="Matcha đang trả lời"><i></i><i></i><i></i></div></div>';
+  if ([...S.asks.values()].some((a) => a.wait)) html += `<div class="msg bot first-in-group"><div class="bot-name">Matcha</div><div class="mrow">${face(BOT)}<div class="bubble typing" aria-label="Matcha đang trả lời"><i></i><i></i><i></i></div></div></div>`;
   list.innerHTML = html;
   hydrateImages(list);
   if (player.id) paintAudio(player.id);
@@ -1211,7 +1218,9 @@ function renderChat() {
   saveCache();
 }
 
-function renderMsg(m, mine, cont, seen, last, near) {
+const face = (id) => (id === BOT ? `<button class="avatar mface bot" data-botset="1" aria-label="Matcha">${I.matcha}</button>` : avatar(id, 'button', ' mface', ` data-face="${id}" aria-label="${esc(nameOf(id))}"`));
+
+function renderMsg(m, mine, cont, seen, last, near, end) {
   const bot = m.from === BOT;
   const cls = `msg ${mine ? 'mine' : ''} ${bot ? 'bot' : ''} ${cont ? 'cont' : 'first-in-group'}`;
   let inner = '';
@@ -1249,6 +1258,7 @@ function renderMsg(m, mine, cont, seen, last, near) {
   } else {
     inner = `<div class="bubble ${onlyEmoji(m.text) ? 'big-emoji' : ''}">${paintTag(linkify(m.text))}${bot && m.src ? `<div class="bot-src">${m.src.filter((x) => /^https:\/\//.test(x[1])).map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>` : ''}${bot && Array.isArray(m.go) ? m.go.filter(kind).map(goCard).join('') : ''}${bot && Array.isArray(m.act) ? m.act.map(actCard).join('') : ''}${m.edited ? '<span class="edited">đã sửa</span>' : ''}</div>`;
   }
+  if (!mine && end) inner = `<div class="mrow">${face(m.from)}${inner}</div>`;
   let quote = '';
   if (m.replyTo && !m.deleted && !near) {
     const r = S._msgIndex && S._msgIndex.get(m.replyTo);
@@ -1271,7 +1281,7 @@ function renderMsg(m, mine, cont, seen, last, near) {
     else if (!(a && a.wait) && (a || Date.now() - m.ts > 90000) && Date.now() - m.ts < 864e5) meta += `<div class="meta"><button class="link" data-ask="${m.id}">Hỏi Matcha</button></div>`;
   }
   if (isPinned(m.id)) meta = `<div class="meta pinned">📌 Đã ghim</div>${meta}`;
-  return `<div class="${cls}" data-mid="${m.id}">${bot && !cont ? `<button class="bot-name" data-botset="1">${I.matcha}Matcha</button>` : ''}${quote}${inner}${reacts}${meta}</div>`;
+  return `<div class="${cls}" data-mid="${m.id}">${bot && !cont ? `<button class="bot-name" data-botset="1">Matcha</button>` : ''}${quote}${inner}${reacts}${meta}</div>`;
 }
 
 const msgPreview = (m) => (m.deleted ? 'Đã thu hồi' : m.type === 'poll' ? '📊 ' + ((m.poll && m.poll.q) || '') : m.type === 'image' ? '📷 Ảnh' : m.type === 'sticker' ? 'Sticker' : m.type === 'audio' ? '🎤 Tin nhắn thoại' : m.type === 'gif' ? 'GIF' : (m.text || '').slice(0, 80));
@@ -1348,6 +1358,8 @@ function bindComposer() {
     const op = e.target.closest('[data-openp]');
     if (op) return findProject(op.dataset.openp) ? (S.openProject = op.dataset.openp, S.filter = 'all', S.projView = 'tasks', switchTab('projects')) : toast('Dự án này không còn nữa');
     if (e.target.closest('[data-botset]')) return botMenu();
+    const fa = e.target.closest('[data-face]');
+    if (fa) return seeFace(fa.dataset.face);
     const rb = e.target.closest('[data-rep]');
     if (rb) return setReply(rb.dataset.rep);
     const msgEl = e.target.closest('[data-mid]');
@@ -2184,6 +2196,69 @@ async function getImageUrl(path, mime) {
   imgUrlCache.set(path, p);
   try { const url = await p; imgUrlCache.set(path, url); return url; }
   catch (e) { imgUrlCache.delete(path); throw e; }
+}
+
+const picOf = (id) => { const p = ((S.members || {}).pic || {})[id]; return /^avatars\/[\w.-]+$/.test(p || '') ? p : ''; };
+const shown = {};
+function paintFaces() {
+  for (const id of UIDS) {
+    const k = avatarCls(id), path = picOf(id), el = document.documentElement;
+    if ((shown[id] || '') === path) continue;
+    shown[id] = path;
+    if (!path) { el.classList.remove(`pic-${k}`); el.style.removeProperty(`--pic-${k}`); continue; }
+    getImageUrl(path).then((u) => { if (shown[id] === path) { el.style.setProperty(`--pic-${k}`, `url("${u}")`); el.classList.add(`pic-${k}`); } }).catch(() => { if (shown[id] === path) shown[id] = null; });
+  }
+}
+const avatar = (id, tag = 'div', more = '', extra = '') => `<${tag} class="avatar ${avatarCls(id)}${more}"${extra}>${esc(initials(nameOf(id)))}</${tag}>`;
+async function seeFace(id) {
+  if (!picOf(id)) return toast(`${nameOf(id)} chưa đặt ảnh đại diện`);
+  try { openViewer(await getImageUrl(picOf(id))); } catch { toast('Chưa tải được ảnh'); }
+}
+
+async function saveFace(blob) {
+  const was = S.members, old = picOf(S.me), path = blob ? `avatars/${S.me}-${uid()}.jpg` : '';
+  const put = (m) => { const pic = { ...(m.pic || {}) }; if (path) pic[S.me] = path; else delete pic[S.me]; return { ...m, pic }; };
+  if (blob) await cacheMedia(path, blob);
+  S.members = put(S.members);
+  paintFaces();
+  renderAll();
+  try {
+    if (blob) await S.store.putBinary(path, await blobToB64(blob), 'Ảnh đại diện', 'image/jpeg');
+    S.members = await S.store.update('members.json', (m) => put(m || {}), {}, blob ? `${nameOf(S.me)} đổi ảnh đại diện` : 'Gỡ ảnh đại diện');
+    S.membersSha = S.demo ? null : S.store.files.get('members.json');
+    saveCache();
+    toast(blob ? 'Đã đổi ảnh đại diện' : 'Đã gỡ ảnh đại diện');
+    if (old) { imgUrlCache.delete(old); caches.open('duanma-img').then((c) => c.delete(mediaKey(old))).catch(() => {}); S.store.deleteFile(old, 'Dọn ảnh đại diện cũ').catch(() => {}); }
+  } catch (e) {
+    S.members = was;
+    toast('Chưa lưu được: ' + e.message);
+  }
+  paintFaces();
+  renderAll();
+}
+
+function faceForm() {
+  openSheet(`<h3>Ảnh đại diện</h3><div class="face-big">${avatar(S.me)}</div>
+    <div class="actions">${picOf(S.me) ? '<button class="btn ghost" id="face-no">Gỡ ảnh</button>' : ''}<label class="btn">Chọn ảnh<input type="file" id="face-in" accept="image/*" hidden></label></div>`, (sh, close) => {
+    if ($('#face-no', sh)) $('#face-no', sh).onclick = () => { close(); saveFace(null); };
+    $('#face-in', sh).onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try { cropForm(await load(f)); } catch (x) { toast(x.message); }
+    };
+  });
+}
+
+function cropForm(im) {
+  openSheet('<h3>Căn ảnh</h3><div class="crop" id="crop"></div><input type="range" class="crop-bar" id="crop-bar" aria-label="Phóng to"><div class="actions"><button class="btn ghost" id="cancel">Huỷ</button><button class="btn" id="save">Lưu</button></div>', (sh, close) => {
+    const shot = cropper($('#crop', sh), im, $('#crop-bar', sh));
+    const done = () => { URL.revokeObjectURL(im.src); close(); };
+    $('#cancel', sh).onclick = done;
+    $('#save', sh).onclick = async (e) => {
+      e.target.disabled = true;
+      try { const b = await shot(); done(); saveFace(b); } catch (x) { e.target.disabled = false; toast(x.message); }
+    };
+  });
 }
 
 async function hydrateImage(img) {
@@ -5846,7 +5921,8 @@ function renderSettings() {
   const notif = 'Notification' in window && !isNative ? Notification.permission : 'na';
   view.innerHTML = `<div class="scroll"><div class="settings">
     <div class="set-group">
-      <div class="set-item"><div class="avatar ${avatarCls(S.me)}">${esc(initials(nameOf(S.me)))}</div><div class="lbl"><b>${esc(nameOf(S.me))}</b><small>Đang trò chuyện với ${esc(nameOf(S.other))}</small></div></div>
+      <button class="set-item" data-a="face"><div class="face-me">${avatar(S.me)}<i>${I.cam}</i></div><div class="lbl"><b>${esc(nameOf(S.me))}</b><small>Đang trò chuyện với ${esc(nameOf(S.other))}</small></div></button>
+      <button class="set-item" data-a="face"><div class="lbl">Ảnh đại diện</div></button>
       <button class="set-item" data-a="names"><div class="lbl">Tên hiển thị</div></button>
       <button class="set-item" data-a="switch"><div class="lbl">Đổi người dùng trên thiết bị này</div></button>
     </div>
@@ -5878,7 +5954,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 4.4</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 4.5</p>
   </div></div>`;
   const pr = $('#petrem');
   if (pr) pr.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) { LS.set('petRemind', +b.dataset.r); syncReminders(); renderSettings(); } };
@@ -5912,6 +5988,7 @@ function renderSettings() {
     if (!a) return;
     const act = a.dataset.a;
     if (act === 'names') namesForm();
+    if (act === 'face') faceForm();
     if (act === 'update') { if (!up.on) { try { await findUpdate(true); } catch (x) { return toast(x.message); } again(); if (!up.on) return toast('Đang dùng bản mới nhất'); } upSheet(); }
     if (act === 'giphy') giphyForm();
     if (act === 'wire') wireForm();
