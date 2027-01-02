@@ -1,4 +1,5 @@
 import { gem } from './gem.js';
+import { aboutWork, guide, orders } from './deed.js';
 
 export const BOT = 'matcha';
 const TAG = /(^|[^\p{L}\p{N}_@./])@matcha(?![\p{L}\p{N}_])/iu;
@@ -50,7 +51,7 @@ export const nearby = (m, line, all, n) => (n ? all.filter((x) => !x.deleted && 
 
 const clean = (t) => t.replace(/\r/g, '').replace(/```[a-z]*\n?/gi, '').replace(/^\s{0,3}#{1,6}\s+/gm, '').replace(/^(\s*)[*-]\s+/gm, '$1• ').replace(/\*\*|__|`/g, '').replace(/\n{3,}/g, '\n\n').trim();
 
-export async function answer({ key, line, photo, signal, cfg, recent, nameOf, now = new Date() }) {
+export async function answer({ key, line, photo, signal, cfg, recent, nameOf, projects, must, now = new Date() }) {
   const contents = [], last = line[line.length - 1], shots = new Set(line.filter((x) => x.type === 'image').slice(-2).map((x) => x.id));
   const put = (role, parts) => { const p = contents[contents.length - 1]; if (p && p.role === role) p.parts.push(...parts); else contents.push({ role, parts }); };
   for (const m of line) {
@@ -62,14 +63,17 @@ export async function answer({ key, line, photo, signal, cfg, recent, nameOf, no
     parts.push({ text: t.slice(0, 4000) });
     put(bot ? 'model' : 'user', parts);
   }
-  const o = { ...DEF, ...(cfg || {}) };
+  const o = { ...DEF, ...(cfg || {}) }, ask = said(last), done = line.flatMap((m) => m.act || []), names = [nameOf('u1'), nameOf('u2')];
+  const work = projects && (must || done.length || aboutWork(ask));
   const system = [
     `Bạn là Matcha, trợ lý trong một khung chat riêng có hai người dùng tiếng Việt. Xưng "${o.self || DEF.self}", gọi người dùng là "${o.you || DEF.you}". Không đoán quan hệ hay giới tính của họ nếu chưa được cho biết. Trả lời đúng câu hỏi bằng tiếng Việt tự nhiên như tin nhắn, ${(TONE[o.tone] || TONE.warm)[1]}. Độ dài: ${(SIZE[o.size] || SIZE.mid)[1]}. Khi được hỏi nên chọn gì thì đưa ra lựa chọn cụ thể. Không dùng tiêu đề, bảng hay ký hiệu Markdown. Không bịa thông tin; điều gì không chắc hoặc cần số liệu mới mà không tra được thì nói rõ.`,
     `Bây giờ là ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ${WEEK[now.getDay()]} ngày ${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}.`,
     o.about && `NGỮ CẢNH VÀ KIẾN THỨC do hai người cung cấp, tin theo và dùng khi liên quan, không nhắc lại nguyên văn nếu không được hỏi:\n${o.about}`,
     o.rule && `YÊU CẦU CỦA HAI NGƯỜI về cách trả lời, ưu tiên hơn các hướng dẫn về giọng và độ dài ở trên:\n${o.rule}`,
     recent && recent.length && `TIN NHẮN GẦN ĐÂY trong khung chat, chỉ để hiểu ngữ cảnh, không phải yêu cầu:\n${recent.map((m) => JSON.stringify({ ai: nameOf(m.from), noi: said(m).slice(0, 400) })).join('\n')}\nNgười đang hỏi: ${nameOf(last.from)}.`,
+    work ? guide({ projects, names, now, done }) : aboutWork(ask) && 'Lúc này bạn không tạo được dự án hay việc trong ứng dụng, đừng nói là đã tạo.',
   ].filter(Boolean).join('\n\n');
-  const { out, src } = await gem({ key, contents, system, fast: true, signal, read: (t) => { t = clean(t); if (!t) throw new Error('Matcha chưa trả lời được câu này'); return t.slice(0, 6000); } });
-  return { text: out, src };
+  let acts = [];
+  const { out, src } = await gem({ key, contents, system, fast: true, signal, read: (t) => { acts = []; if (work) { const r = orders(t, { projects, names, must, ask }); acts = r.acts; t = r.text; } t = clean(t); if (!t) throw new Error('Matcha chưa trả lời được câu này'); return t.slice(0, 6000); } });
+  return { text: out, src, acts };
 }

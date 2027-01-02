@@ -33,7 +33,7 @@ export function daysFrom(text) {
 
 const SLOT = { 'sáng': [480, 120], 'trưa': [720, 60], 'chiều': [840, 120], 'tối': [1110, 90], 'đêm': [1200, 60] };
 const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-const cost = (t) => { const m = [...t.matchAll(/(\d+(?:[.,]\d+)*)\s*(k|nghìn|ngàn|tr|triệu|đồng|vnđ|vnd|đ|₫)(\d)?(?![\p{L}\d])/giu)].pop(); if (!m) return 0; const u = m[2].toLowerCase(), big = /^tr/.test(u), v = big || u === 'k' || /^ng/.test(u) ? parseFloat(m[1].replace(',', '.')) * (big ? 1e6 : 1000) + (big && m[3] ? +m[3] * 1e5 : 0) : +m[1].replace(/[.,]/g, ''); return v > 0 && v < 1e11 ? Math.round(v) : 0; };
+export const cost = (t) => { const m = [...t.matchAll(/(\d+(?:[.,]\d+)*)\s*(k|nghìn|ngàn|tr|triệu|đồng|vnđ|vnd|đ|₫)(\d)?(?![\p{L}\d])/giu)].pop(); if (!m) return 0; const u = m[2].toLowerCase(), big = /^tr/.test(u), v = big || u === 'k' || /^ng/.test(u) ? parseFloat(m[1].replace(',', '.')) * (big ? 1e6 : 1000) + (big && m[3] ? +m[3] * 1e5 : 0) : +m[1].replace(/[.,]/g, ''); return v > 0 && v < 1e11 ? Math.round(v) : 0; };
 const bits = (t) => { const out = []; let at = '', deep = 0; for (const c of t) { if (c === '(') deep++; if (c === ')') deep = Math.max(0, deep - 1); if (!deep && /[\n;,•●▪→➜+]/.test(c)) { out.push(at); at = ''; } else at += c; } return [...out, at].flatMap((x) => x.split(/\s+[-–—*]+>?\s+|->|=>|\.\s+(?=\p{Lu})/u)); };
 const strip = (x) => x.replace(/^[\s\-–—*:.,>/)]+|[\s\-–—*:;,.]+$/g, '').trim();
 

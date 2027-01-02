@@ -969,3 +969,9 @@ body.dragging, body.dragging * { user-select: none; -webkit-user-select: none; c
 .wstep > i { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-style: normal; font-weight: 700; font-size: 14px; display: grid; place-items: center; }
 .wstep p { margin: 2px 0 8px; }
 .wstep .btn { text-decoration: none; }
+.act-card { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 210px; margin-top: 9px; padding: 9px 12px; border-radius: 14px; background: var(--surface); color: var(--text); text-align: left; white-space: normal; box-shadow: var(--shadow); }
+.act-card > span { font-size: 25px; line-height: 1; flex: none; }
+.act-card > div { flex: 1; min-width: 0; }
+.act-card b { display: block; font-size: 15px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.act-card small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+.act-card i { flex: none; font-style: normal; font-weight: 700; font-size: 13px; color: var(--accent); }

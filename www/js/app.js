@@ -8,6 +8,7 @@ import { cat } from './acts.js';
 import { suggest, daysFrom, outline } from './plan.js';
 import { checkKey } from './gem.js';
 import { BOT, DEF, TONE, SIZE, pack, nearby, paintTag, isAsk, thread, answer, unlock } from './matcha.js';
+import { quick, told } from './deed.js';
 import { COLORS, MOODS, ICONS, ink, okColor, moodOf, sameMood, linkCode } from './mood.js';
 import { ROOMS, ROOM, SCENE, HOME, HOME_ITEMS, HOME_CATS, HOME_OPT, ROOM_CATS, homeKey, homeOn, homeThumb, homePreview, mountDefs, drawRoom, setActor } from './rooms.js';
 
@@ -993,7 +994,7 @@ function renderMsg(m, mine, cont, seen, last, near) {
       return `<button class="poll-opt ${who.includes(S.me) ? 'on' : ''}" data-vote="${m.id}" data-opt="${o.id}"><span class="poll-bar" style="width:${who.length * 50}%"></span><span class="poll-t">${esc(o.t)}</span><span class="poll-who">${who.map((u) => `<i class="pv ${avatarCls(u)}">${esc(initials(nameOf(u)))}</i>`).join('')}</span></button>`;
     }).join('')}<div class="poll-foot">${pl.multi ? 'Chọn nhiều' : 'Chọn một'} · ${voters}/2 người đã chọn</div></div>`;
   } else {
-    inner = `<div class="bubble ${onlyEmoji(m.text) ? 'big-emoji' : ''}">${paintTag(linkify(m.text))}${bot && m.src ? `<div class="bot-src">${m.src.filter((x) => /^https:\/\//.test(x[1])).map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>` : ''}${m.edited ? '<span class="edited">đã sửa</span>' : ''}</div>`;
+    inner = `<div class="bubble ${onlyEmoji(m.text) ? 'big-emoji' : ''}">${paintTag(linkify(m.text))}${bot && m.src ? `<div class="bot-src">${m.src.filter((x) => /^https:\/\//.test(x[1])).map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>` : ''}${bot && Array.isArray(m.act) ? m.act.map(actCard).join('') : ''}${m.edited ? '<span class="edited">đã sửa</span>' : ''}</div>`;
   }
   let quote = '';
   if (m.replyTo && !m.deleted && !near) {
@@ -1017,7 +1018,7 @@ function renderMsg(m, mine, cont, seen, last, near) {
     else if (!(a && a.wait) && (a || Date.now() - m.ts > 90000) && Date.now() - m.ts < 864e5) meta += `<div class="meta"><button class="link" data-ask="${m.id}">Hỏi Matcha</button></div>`;
   }
   if (isPinned(m.id)) meta = `<div class="meta pinned">📌 Đã ghim</div>${meta}`;
-  return `<div class="${cls}" data-mid="${m.id}">${bot && !cont ? '<button class="bot-name" data-botset="1">${I.matcha}Matcha</button>' : ''}${quote}${inner}${reacts}${meta}</div>`;
+  return `<div class="${cls}" data-mid="${m.id}">${bot && !cont ? `<button class="bot-name" data-botset="1">${I.matcha}Matcha</button>` : ''}${quote}${inner}${reacts}${meta}</div>`;
 }
 
 const msgPreview = (m) => (m.deleted ? 'Đã thu hồi' : m.type === 'poll' ? '📊 ' + ((m.poll && m.poll.q) || '') : m.type === 'image' ? '📷 Ảnh' : m.type === 'sticker' ? 'Sticker' : m.type === 'audio' ? '🎤 Tin nhắn thoại' : m.type === 'gif' ? 'GIF' : (m.text || '').slice(0, 80));
@@ -1091,6 +1092,8 @@ function bindComposer() {
     const ak = e.target.closest('[data-ask]');
     if (ak) return askMatcha(ak.dataset.ask);
     if (e.target.closest('[data-gkey]')) return geminiForm();
+    const op = e.target.closest('[data-openp]');
+    if (op) return findProject(op.dataset.openp) ? (S.openProject = op.dataset.openp, S.filter = 'all', S.projView = 'tasks', switchTab('projects')) : toast('Dự án này không còn nữa');
     if (e.target.closest('[data-botset]')) return botMenu();
     const rb = e.target.closest('[data-rep]');
     if (rb) return setReply(rb.dataset.rep);
@@ -1127,13 +1130,40 @@ async function sendMessage(partial, extra = {}) {
   if (isAsk(msg, S._msgIndex)) askMatcha(msg.id);
 }
 
+async function carryOut(a, seed) {
+  const now = Date.now(), fresh = a.kind === 'new', pid = fresh ? `b${seed}` : a.pid;
+  const list = a.tasks.map((t, i) => ({ id: `t${seed}-${i}`, title: t.title, done: false, assignee: t.who, est: t.est, note: t.note, day: t.day, createdBy: S.me, createdAt: now + i }));
+  let gone = false;
+  const d = await S.store.update('projects.json', (data) => {
+    let p = data.projects.find((x) => x.id === pid);
+    gone = !p && !fresh;
+    if (gone) return undefined;
+    if (!p) { p = { id: pid, name: a.name, emoji: a.emoji, desc: a.desc, budget: a.budget, days: a.days, start: a.start, tasks: [], createdBy: S.me, createdAt: now }; data.projects.unshift(p); }
+    p.tasks = p.tasks || [];
+    list.forEach((t) => { if (!p.tasks.some((k) => k.id === t.id)) p.tasks.push({ ...t }); });
+    if (!fresh && projDays(p)) p.days = Math.min(60, Math.max(projDays(p), ...list.map((t) => t.day)));
+    return data;
+  }, { projects: [] }, fresh ? `${nameOf(S.me)} tạo dự án ${a.name}` : `${nameOf(S.me)} thêm ${list.length} việc vào ${a.name}`);
+  if (gone) throw new Error('Dự án này không còn nữa');
+  S.projects = d;
+  S.projSha = S.store.files.get('projects.json');
+  if (S.tab === 'projects') renderAll();
+  return { pid, name: a.name, emoji: fresh ? a.emoji : (findProject(pid) || {}).emoji || '📁', n: list.length, sum: list.reduce((s, t) => s + t.est, 0), ...(fresh ? { days: a.days, start: a.start } : { add: 1 }) };
+}
+
+const actCard = (a) => {
+  const p = findProject(a.pid), bits = a.add ? [`Thêm ${a.n} việc`, a.sum && money(a.sum)] : [a.start && fmtDate(a.start), a.days > 1 && `${a.days} ngày`, a.n && `${a.n} việc`, a.sum && money(a.sum)];
+  return `<button class="act-card" data-openp="${esc(a.pid)}"><span>${esc((p && p.emoji) || a.emoji || '📁')}</span><div><b>${esc((p && p.name) || a.name)}</b><small>${bits.filter(Boolean).map((x) => esc(x).replace(/ /g, '\u00a0')).join(' · ') || 'Dự án mới'}</small></div><i>Mở</i></button>`;
+};
+
 async function askMatcha(id) {
   const old = S.asks.get(id) || {};
   if (old.wait) return;
   const all = allMessages(), index = new Map(all.map((x) => [x.id, x])), m = index.get(id);
   if (!m || !isAsk(m, index)) return;
   const show = () => { if (S.tab === 'chat') renderChat(); };
-  if (!S.prefs.geminiKey) { S.asks.set(id, { nokey: 1 }); show(); return scrollChatBottom(); }
+  const projects = S.projects.projects.filter((p) => !p.archived).slice(0, 40).map(({ id, name }) => ({ id, name })), own = quick(m.text, projects);
+  if (!S.prefs.geminiKey && !own) { S.asks.set(id, { nokey: 1 }); show(); return scrollChatBottom(); }
   S.asks.set(id, { ...old, wait: 1, err: '' });
   show();
   scrollChatBottom();
@@ -1141,12 +1171,16 @@ async function askMatcha(id) {
   try {
     const photo = async (x) => { const b = await (await fetch(await getImageUrl(x.img.path))).blob(); return { mimeType: b.type || 'image/jpeg', data: await blobToB64(b) }; };
     const line = thread(m, index, all), cfg = S.prefs.matcha || {};
-    const r = await answer({ key: S.prefs.geminiKey, line, photo, signal: c.signal, cfg, recent: nearby(m, line, all, cfg.read), nameOf });
-    S.asks.delete(id);
+    let r = own && { text: told(own), src: [], acts: [own] };
+    if (S.prefs.geminiKey) r = await answer({ key: S.prefs.geminiKey, line, photo, signal: c.signal, cfg, recent: nearby(m, line, all, cfg.read), nameOf, projects, must: !!own }).catch((e) => { if (own) return r; throw e; });
     const now = allMessages().find((x) => x.id === id);
-    if (!now || now.deleted) return show();
+    if (!now || now.deleted) { S.asks.delete(id); return show(); }
+    const act = [];
+    for (const [k, a] of r.acts.entries()) act.push(await carryOut(a, k ? `${id}-${k}` : id));
+    S.asks.delete(id);
     const msg = { id: uid(), from: BOT, by: S.me, type: 'text', text: r.text, ts: Math.max(Date.now(), m.ts + 1), replyTo: id };
     if (r.src.length) msg.src = r.src;
+    if (act.length) msg.act = act;
     S.pending.set(msg.id, { ...msg, status: 'sending' });
     if (S.tab === 'chat') renderChat(); else { updateBadge(); toast(`Matcha: ${r.text.slice(0, 60)}`); }
     flushOutbox();
@@ -2212,6 +2246,7 @@ function botMenu() {
     <button class="choice" data-b="mood"><span class="em">${I.smile}</span><div><b>Gửi widget</b></div></button>
     <button class="choice" data-b="widget"><span class="em">${I.plus}</span><div><b>Thêm widget</b></div></button>
     <button class="choice" data-b="ask"><span class="em">${I.chat}</span><div><b>Hỏi Matcha</b></div></button>
+    <button class="choice" data-b="proj"><span class="em">${I.list}</span><div><b>Thêm dự án</b></div></button>
     <button class="choice" data-b="set"><span class="em">${I.gear}</span><div><b>Cài đặt Matcha</b></div></button>`, (sh, close) => {
     sh.onclick = (e) => {
       const b = e.target.closest('[data-b]');
@@ -2223,7 +2258,8 @@ function botMenu() {
       close();
       const t = $('#txt');
       if (!t) return;
-      if (!/@matcha/i.test(t.value)) t.value = `@matcha ${t.value}`;
+      if (x === 'proj') t.value = `@matcha thêm dự án ${t.value.replace(/@matcha\s*/gi, '')}`;
+      else if (!/@matcha/i.test(t.value)) t.value = `@matcha ${t.value}`;
       t.focus(); t.setSelectionRange(t.value.length, t.value.length);
       t.dispatchEvent(new Event('input'));
     };
@@ -5154,7 +5190,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 3.8</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 3.9</p>
   </div></div>`;
   const pr = $('#petrem');
   if (pr) pr.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) { LS.set('petRemind', +b.dataset.r); syncReminders(); renderSettings(); } };
