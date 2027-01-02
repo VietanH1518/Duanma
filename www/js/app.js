@@ -11,6 +11,8 @@ import { BOT, DEF, TONE, SIZE, pack, nearby, paintTag, isAsk, thread, answer, un
 import { quick, told } from './deed.js';
 import { makeKeys, parcel } from './push.js';
 import { Live, RULES, cleanUrl, newRoom, probe, spot } from './live.js';
+import { PROVINCES, REGIONS, RANKS, provOf, provsOf } from './places.js';
+import { Atlas, shapeArt, foil } from './map.js';
 import { COLORS, MOODS, ICONS, ink, okColor, moodOf, sameMood, linkCode } from './mood.js';
 import { ROOMS, ROOM, SCENE, HOME, HOME_ITEMS, HOME_CATS, HOME_OPT, ROOM_CATS, homeKey, homeOn, homeThumb, homePreview, mountDefs, drawRoom, setActor } from './rooms.js';
 
@@ -66,6 +68,9 @@ const I = {
   logo: '<svg viewBox="0 0 64 64"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f6bff"/><stop offset="1" stop-color="#14b8a6"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#lg)"/><svg x="5" y="5" width="54" height="54" viewBox="12 12 76 76"><rect x="20" y="14" width="60" height="72" rx="10" fill="#ffffff"/><rect x="26" y="21" width="48" height="20" rx="4" fill="#0f3d5e"/><text x="70" y="36.5" text-anchor="end" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="12" fill="#7dd3fc">123</text><rect x="25" y="48" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="38" y="48" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="51" y="48" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="64" y="48" width="10" height="8" rx="2.2" fill="#ff9f1c"/><rect x="25" y="59" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="38" y="59" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="51" y="59" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="64" y="59" width="10" height="8" rx="2.2" fill="#ff9f1c"/><rect x="25" y="70" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="38" y="70" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="51" y="70" width="10" height="8" rx="2.2" fill="#d6dde8"/><rect x="64" y="70" width="10" height="8" rx="2.2" fill="#ff9f1c"/><rect x="25" y="81" width="50" height="1" fill="none"/></svg></svg>',
   chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg>',
+  map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5L3.5 6.6v13L9 17.5l6 2.5 5.5-2.1v-13L15 7z"/><path d="M9 4.5v13M15 7v13"/></svg>',
+  minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>',
+  fit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   grip: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.4l17.5-7.5a1 1 0 0 0 0-1.8L3.4 3.6a1 1 0 0 0-1.4 1.2L4.5 12 2 19.2a1 1 0 0 0 1.4 1.2z"/></svg>',
@@ -166,7 +171,7 @@ const S = {
   openProject: null, filter: 'all', projView: 'tasks', home: 'list', libTop: 0,
   stories: {}, storyShas: {}, storyQ: new Map(),
   replyTo: null, picker: null, pickerTab: 'emoji',
-  pet: null, petSha: null, pins: [], pinSha: null, oldDays: new Map(), mood: {}, moodSha: null, push: {}, pushSha: null, wire: {}, wireSha: null, fast: new Map(),
+  pet: null, petSha: null, pins: [], pinSha: null, oldDays: new Map(), mood: {}, moodSha: null, push: {}, pushSha: null, wire: {}, wireSha: null, fast: new Map(), map: {}, mapSha: null, mapAt: null, mapView: null, mapNew: null, fromMap: false,
   gifs: [], gifSha: null, prefs: {}, prefsSha: null, gifRes: null, gifErr: '', gifSaved: false,
   online: true, lastSync: 0, syncing: false, ready: false,
   notifiedTs: 0, asks: new Map(),
@@ -188,7 +193,7 @@ function savedCode() { return LS.get('code') || (isConfigCode(window.DUANMA_CONF
 
 async function boot() {
   const go = location.hash.slice(1);
-  if (['projects', 'pet'].includes(go)) { S.tab = go; history.replaceState(null, '', location.pathname); }
+  if (['projects', 'map', 'pet'].includes(go)) { S.tab = go; history.replaceState(null, '', location.pathname); }
   if ('serviceWorker' in navigator && !isNative && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
@@ -393,7 +398,7 @@ function saveCache() {
       members: S.members, membersSha: S.membersSha,
       reads: S.reads, readShas: S.readShas,
       stories: S.stories, storyShas: S.storyShas,
-      pet: S.pet, petSha: S.petSha, pins: S.pins, pinSha: S.pinSha, mood: S.mood, moodSha: S.moodSha, push: S.push, pushSha: S.pushSha, wire: S.wire, wireSha: S.wireSha, fast: [...S.fast],
+      pet: S.pet, petSha: S.petSha, pins: S.pins, pinSha: S.pinSha, mood: S.mood, moodSha: S.moodSha, push: S.push, pushSha: S.pushSha, wire: S.wire, wireSha: S.wireSha, map: S.map, mapSha: S.mapSha, fast: [...S.fast],
       gifs: S.gifs, gifSha: S.gifSha, prefs: S.prefs, prefsSha: S.prefsSha,
       pending,
     });
@@ -417,6 +422,7 @@ async function restoreCache() {
   S.mood = c.mood || {}; S.moodSha = c.moodSha; S._moodSeen = true;
   S.push = c.push || {}; S.pushSha = c.pushSha;
   S.wire = c.wire || {}; S.wireSha = c.wireSha; S.fast = new Map(c.fast || []);
+  S.map = c.map || {}; S.mapSha = c.mapSha;
   S.gifs = c.gifs || []; S.gifSha = c.gifSha; S.prefs = c.prefs || {}; S.prefsSha = c.prefsSha;
   for (const p of c.pending || []) {
     const q = { ...p, status: 'sending' };
@@ -432,6 +438,7 @@ async function restoreCache() {
   if (S.moodSha) blobs.push([S.moodSha, S.mood]);
   if (S.pushSha) blobs.push([S.pushSha, S.push]);
   if (S.wireSha) blobs.push([S.wireSha, S.wire]);
+  if (S.mapSha) blobs.push([S.mapSha, S.map]);
   if (S.pet) blobs.push([S.petSha, S.pet]);
   S.store.seed(c.store, blobs);
   S.lastSync = c.at;
@@ -619,6 +626,12 @@ async function seedDemo() {
         { id: uid(), title: 'Đặt bàn ghế', done: false, assignee: 'both', est: 6500000, createdAt: now },
         { id: uid(), title: 'Đăng ký kinh doanh', done: false, assignee: '', est: 0, note: 'Mang theo CCCD bản gốc', createdAt: now },
       ],
+    }, {
+      id: uid(), name: 'Đà Lạt cuối tuần', emoji: '🏕️', desc: '', budget: 5000000, createdBy: 'u1', createdAt: now,
+      tasks: [{ id: uid(), title: 'Săn mây Cầu Đất', done: true, doneBy: 'u1', doneAt: now - 864e5 * 20, assignee: 'both', est: 300000, actual: 250000, createdAt: now, paid: 1 }], paid: 1,
+    }, {
+      id: uid(), name: 'Hạ Long mùa hè', emoji: '✈️', desc: '', budget: 8000000, createdBy: 'u2', createdAt: now,
+      tasks: [{ id: uid(), title: 'Đặt du thuyền', done: false, assignee: 'u2', est: 4200000, createdAt: now }],
     }],
   }), { projects: [] });
   await sync(true);
@@ -778,6 +791,7 @@ async function sync(force = false) {
     watch('pins.json', 'pinSha', [], (d) => { S.pins = d; });
     watch('live.json', 'wireSha', {}, (d) => { S.wire = d || {}; if (S.ready) liveSync(); });
     watch('push.json', 'pushSha', {}, (d) => { S.push = d || {}; });
+    watch('map.json', 'mapSha', {}, (d) => { S.map = d || {}; });
     watch('mood.json', 'moodSha', {}, (d) => { const o = moodOf(S.mood, S.other), n = moodOf(d, S.other); S.mood = d || {}; pushMood(); if (S._moodSeen && n && (!o || o.at !== n.at)) moodNews(n); });
     watch('pet.json', 'petSha', null, (d) => { S.pet = d; });
     watch('prefs.json', 'prefsSha', {}, (d) => { S.prefs = d; });
@@ -1034,6 +1048,7 @@ function renderShell() {
     <nav class="tabbar" id="tabbar">
       <button data-tab="chat">${I.chat}<span>Tin nhắn</span><span class="badge hidden" id="badge"></span></button>
       <button data-tab="projects">${I.list}<span>Dự án</span></button>
+      <button data-tab="map">${I.map}<span>Bản đồ</span><span class="dot-new hidden" id="map-dot"></span></button>
       <button data-tab="pet">${I.paw}<span>Thú cưng</span></button>
       <button data-tab="settings">${I.gear}<span>Cài đặt</span></button>
     </nav>`;
@@ -1049,7 +1064,10 @@ function renderShell() {
 function switchTab(tab) {
   if (rec) stopRecording(false);
   stopAudio();
+  S.fromMap = false;
+  if (S.tab === tab && tab === 'map') { pickProv(null); if (atlas) atlas.home(); return; }
   if (S.tab === tab && tab === 'projects') { if (S.openProject) S.openProject = null; else S.home = 'list'; }
+  if (tab === 'map' && mapWaiting()) S.mapAt = null;
   S.tab = tab;
   S.picker = null;
   renderAll();
@@ -1059,6 +1077,7 @@ function switchTab(tab) {
 
 function renderAll() {
   if (!$('#view')) return;
+  if (S.tab !== 'map') mapLeave();
   if (S.tab !== 'pet') petMusicStop();
   if (S.ready) petKibbleCheck();
   if (S.tab !== 'pet') { if (talk) petListenStop(); if (stealing) { clearTimeout(stealing.t); stealing = null; } }
@@ -1068,6 +1087,7 @@ function renderAll() {
   renderTopbar();
   if (S.tab === 'chat') renderChat();
   else if (S.tab === 'projects') renderProjects();
+  else if (S.tab === 'map') renderMap();
   else if (S.tab === 'pet') renderPet();
   else renderSettings();
   updateBadge();
@@ -1077,6 +1097,8 @@ function updateBadge() {
   const n = unreadCount();
   const b = $('#badge');
   if (b) { b.textContent = n > 99 ? '99+' : n; b.classList.toggle('hidden', !n || S.tab === 'chat'); }
+  const md = $('#map-dot');
+  if (md) md.classList.toggle('hidden', S.tab === 'map' || !mapWaiting());
   document.title = n && S.tab !== 'chat' ? `${n} tin mới · ${APP}` : APP;
 }
 
@@ -1107,7 +1129,7 @@ function renderTopbar() {
       <div class="title"><b>${esc(p ? (p.emoji || '📁') + ' ' + p.name : 'Dự án')}</b><small>${status}</small></div>
       <button class="icon-btn" id="tb-more">${I.more}</button>`;
   } else {
-    tb.innerHTML = `<div class="title"><b>${{ projects: 'Dự án', pet: 'Thú cưng' }[S.tab] || 'Cài đặt'}</b><small>${status}</small></div>
+    tb.innerHTML = `<div class="title"><b>${{ projects: 'Dự án', map: 'Bản đồ', pet: 'Thú cưng' }[S.tab] || 'Cài đặt'}</b><small>${status}</small></div>
       <button class="icon-btn" id="tb-sync" title="Đồng bộ">${I.sync}</button>`;
   }
   const bt = $('#tb-bot');
@@ -1119,7 +1141,7 @@ function renderTopbar() {
   const sb = $('#tb-sync');
   if (sb) sb.onclick = async () => { try { S.store.dirty = true; await sync(true); toast('Đã đồng bộ'); } catch (e) { handleSyncError(e); toast(e.message); } };
   const bk = $('#tb-back');
-  if (bk) bk.onclick = () => { S.openProject = null; renderAll(); };
+  if (bk) bk.onclick = leaveProject;
   const mo = $('#tb-more');
   if (mo) mo.onclick = () => projectMenu(S.openProject);
 }
@@ -2246,8 +2268,9 @@ function doneReward(p, t, val) {
   if (!p || !t || !val) return { task: 0, proj: 0 };
   return { task: t.paid || t.done ? 0 : TASK_COIN, proj: !p.paid && p.tasks.every((x) => x.id === t.id || x.done) ? PROJ_COIN : 0 };
 }
-function payReward(w) {
+function payReward(w, pid) {
   const n = w.task + w.proj;
+  if (w.proj && mapGift(pid)) setTimeout(() => toast('Có vùng đất mới chờ mở trên bản đồ 🗺️', 3200), 2900);
   if (!n) return;
   SFX.coin(0.05);
   if (w.proj) SFX.sparkle();
@@ -2332,20 +2355,279 @@ function renderProjects() {
     const mm = e.target.closest('[data-mem]');
     if (mm) return openStory(mm.dataset.pid, mm.dataset.mem);
     const o = e.target.closest('[data-open]');
-    if (o) { S.openProject = o.dataset.open; S.filter = 'all'; S.projView = 'tasks'; renderAll(); const sc = $('#view .scroll'); if (sc) sc.scrollTop = 0; }
+    if (o) openProj(o.dataset.open);
   };
   $('#new-proj').onclick = () => projectForm();
 }
 
+let atlas = null;
+const mapKey = () => (S.demo ? 'mapDemo' : 'mapSeen');
+const allDone = (p) => { const s = projStats(p); return s.total > 0 && s.done === s.total; };
+const doneTime = (p) => Math.max(0, ...(p.tasks || []).map((t) => t.doneAt || 0));
+function openProj(id, pane = 'tasks') {
+  if (S.tab !== 'projects') { S.fromMap = S.tab === 'map'; S.tab = 'projects'; }
+  S.openProject = id; S.filter = 'all'; S.projView = pane;
+  renderAll();
+  const sc = $('#view .scroll');
+  if (sc && pane === 'tasks') sc.scrollTop = 0;
+}
+function leaveProject() {
+  S.openProject = null;
+  if (S.fromMap) switchTab('map'); else renderAll();
+}
+function openMap(id) {
+  switchTab('map');
+  pickProv(id);
+}
+
+function footprints() {
+  const data = new Map(), had = LS.get(mapKey());
+  const at = (id) => { if (!data.has(id)) data.set(id, { done: [], todo: [] }); return data.get(id); };
+  for (const p of S.projects.projects) for (const id of provsOf(p)) if (provOf(id)) at(id)[allDone(p) ? 'done' : 'todo'].push(p);
+  for (const [id, x] of Object.entries(S.map.seen || {})) if (provOf(id)) at(id).seen = x;
+  for (const [id, o] of data) {
+    const been = o.seen || o.todo.some((p) => storyCount(p.id));
+    o.kind = o.done.length ? 2 : been ? 1 : 0;
+    o.mark = o.kind === 1;
+    o.lv = o.done.length || o.kind;
+    o.plan = !o.kind && o.todo.some((p) => !p.archived);
+    o.gift = !!had && o.kind === 2 && (had[id] || 0) < 2;
+  }
+  return data;
+}
+const mapReady = () => S.ready && (S.demo || !!S.projSha);
+const mapCount = (data) => [...data.values()].filter((o) => o.lv && !o.gift).length;
+function mapWaiting() {
+  if (!mapReady()) return false;
+  const first = !LS.get(mapKey());
+  return [...footprints().values()].some((o) => o.gift || (first && o.kind));
+}
+function mapGift(pid) {
+  const p = findProject(pid), had = LS.get(mapKey()) || {}, data = p && allDone(p) ? footprints() : null;
+  return !!data && provsOf(p).some((id) => data.has(id) && (had[id] || 0) < 2);
+}
+const mapRank = (n) => { const i = RANKS.findLastIndex ? RANKS.findLastIndex((r) => r[0] <= n) : RANKS.filter((r) => r[0] <= n).length - 1; return [RANKS[i][1], RANKS[i + 1]]; };
+const mapStories = (o) => [...o.done, ...o.todo].flatMap((p) => storyList(p.id).map((it) => ({ ...it, pid: p.id }))).sort((a, b) => b.ts - a.ts);
+
+function mapLeave() {
+  if (!atlas) return;
+  S.mapView = { ...atlas.v };
+  atlas.close();
+  atlas = null;
+}
+
+function mapIntro(data) {
+  const key = mapKey(), had = LS.get(key), ids = [...data.keys()].filter((id) => data.get(id).kind);
+  if (!had) {
+    LS.set(key, Object.fromEntries(ids.map((id) => [id, data.get(id).kind])));
+    if (ids.length) { atlas.wave(ids); SFX.chime([523, 659, 784, 1047, 1319], 0.14, 0.07, 0.2); }
+    return;
+  }
+  const soft = ids.filter((id) => data.get(id).kind === 1 && !had[id]), gone = Object.keys(had).filter((id) => had[id] === 1 && !ids.includes(id));
+  if (!soft.length && !gone.length) return;
+  for (const id of soft) had[id] = 1;
+  for (const id of gone) delete had[id];
+  LS.set(key, had);
+  for (const id of soft) atlas.reveal(id);
+  if (soft.length) SFX.sparkle();
+}
+
+const mapPix = new Set();
+function mapPhoto(o) {
+  const it = o.kind && mapStories(o).find((x) => !x.local && (x.thumb || x.type === 'image'));
+  if (!it) return null;
+  const path = it.thumb || it.path, url = imgUrlCache.get(path);
+  if (typeof url === 'string') return url;
+  if (!mapPix.has(path)) { mapPix.add(path); getImageUrl(path).then(() => { if (S.tab === 'map') renderMap(); }).catch(() => setTimeout(() => mapPix.delete(path), 30000)); }
+  return null;
+}
+
+function renderMap() {
+  const view = $('#view');
+  if (!view || S.tab !== 'map') return;
+  const fresh = !$('#atlas', view) || !atlas;
+  if (fresh) {
+    mapLeave();
+    view.innerHTML = `<div class="atlas" id="atlas"><canvas id="at-cv"></canvas>
+      <button class="at-top" data-at="list"><span class="at-num"><b id="at-n"></b><small>/63</small></span><span class="at-mid"><b id="at-rank"></b><small id="at-next"></small><i class="at-bar"><i id="at-bar"></i></i></span>${I.list}</button>
+      <div class="at-zoom"><button data-at="in" aria-label="Phóng to">${I.plus}</button><button data-at="out" aria-label="Thu nhỏ">${I.minus}</button><button data-at="home" aria-label="Xem cả nước">${I.fit}</button></div>
+      <div class="at-foot" id="at-foot"></div>
+      <div class="at-card" id="at-card"></div></div>`;
+    view.onclick = mapClick;
+    atlas = new Atlas($('#at-cv'), { tap: (id) => { const o = id && footprints().get(id); if (o && o.gift) return scratchCard(id); pickProv(id === S.mapAt ? null : id); }, view: S.mapView });
+    atlas.sel = S.mapAt;
+  }
+  const data = footprints(), hold = S.mapNew && data.get(S.mapNew);
+  if (hold && overlayOpen()) hold.gift = true;
+  for (const o of data.values()) o.photo = o.gift ? null : mapPhoto(o);
+  atlas.set(data);
+  if (mapReady()) mapIntro(data);
+  if (hold && !overlayOpen()) mapShow();
+  const n = mapCount(data), [rank, next] = mapRank(n), gifts = [...data.values()].filter((o) => o.gift).length;
+  $('#at-n').textContent = n;
+  $('#at-rank').textContent = rank;
+  $('#at-next').textContent = next ? `Còn ${next[0] - n} tỉnh tới ${next[1]}` : 'Đã đi hết mọi miền';
+  $('#at-bar').style.width = `${(n / 63) * 100}%`;
+  const foot = S.mapAt ? '' : gifts ? `<button class="at-gift" data-at="gift"><span>🎁</span>${gifts} vùng đất mới chờ mở</button>` : mapReady() && !data.size ? '<button class="at-gift" data-at="new"><span>🧭</span>Tạo chuyến đi đầu tiên</button>' : '';
+  if ($('#at-foot').dataset.h !== foot) { $('#at-foot').innerHTML = foot; $('#at-foot').dataset.h = foot; }
+  provCard(data);
+  if (fresh && gifts && !S.mapAt && mapReady()) setTimeout(() => { if (S.tab === 'map' && !overlayOpen() && !S.mapAt && !S.locked) nextGift(); }, 650);
+}
+
+function mapClick(e) {
+  const b = e.target.closest('[data-at]');
+  if (!b) return;
+  const a = b.dataset.at, id = S.mapAt;
+  if (a === 'in') return atlas.step(1.7);
+  if (a === 'out') return atlas.step(1 / 1.7);
+  if (a === 'home') { pickProv(null); return atlas.home(); }
+  if (a === 'list') return mapList();
+  if (a === 'gift') return nextGift();
+  if (a === 'new') return projectForm(null, { emoji: '✈️' });
+  if (a === 'close') return pickProv(null);
+  if (a === 'open') return openProj(b.dataset.pid);
+  if (a === 'pic') return openStory(null, b.dataset.id, mapStories(footprints().get(id)));
+  if (a === 'make') return projectForm(null, { emoji: '✈️', prov: [id] });
+  if (a === 'spot') return projectForm(null, { emoji: '✈️', name: `Đi ${b.dataset.name}`, prov: [id] });
+  if (a === 'been') return markProv(id, true);
+  if (a === 'unbeen') return markProv(id, false);
+}
+
+function pickProv(id) {
+  S.mapAt = id;
+  if (!atlas) return;
+  atlas.pick(id);
+  renderMap();
+  if (id) atlas.focus(id, $('#at-card').offsetHeight);
+}
+
+function provCard(data) {
+  const box = $('#at-card'), p = S.mapAt && provOf(S.mapAt);
+  box.classList.toggle('on', !!p);
+  if (!p) { box.dataset.h = ''; return; }
+  const o = data.get(p.id) || { done: [], todo: [], kind: 0 }, pics = mapStories(o), todo = o.todo.filter((x) => !x.archived);
+  const state = o.kind === 2 ? `${o.done.length} dự án đã hoàn thành` : o.kind ? 'Đã từng đến' : todo.length ? 'Đang lên kế hoạch' : 'Chưa khám phá';
+  const row = (x) => {
+    const s = projStats(x), over = allDone(x), t = doneTime(x), r = projRating(x);
+    const bits = over ? [t ? new Date(t).toLocaleDateString('vi-VN') : '', r ? `★ ${String(r).replace('.', ',')}` : '', s.actual || s.est ? money(s.actual || s.est) : '', storyCount(x.id) ? `${storyCount(x.id)} story` : ''] : [`${s.done}/${s.total} nhiệm vụ`, x.start ? `từ ${fmtDate(x.start)}` : '', storyCount(x.id) ? `${storyCount(x.id)} story` : ''];
+    return `<button class="at-row" data-at="open" data-pid="${x.id}"><span class="at-emo">${esc(x.emoji || '📁')}</span><span class="at-what"><b>${esc(x.name)}</b><small>${bits.filter(Boolean).join(' · ')}</small>${over ? '' : `<i class="at-bar"><i style="width:${s.pct}%"></i></i>`}</span><span class="at-go">${over ? '✓' : `${s.pct}%`}</span></button>`;
+  };
+  const html = `<div class="at-head"><div><b>${esc(p.n)}</b><small><em class="k${o.kind || (todo.length ? 'p' : 0)}"></em>${REGIONS[p.r]} · ${state}</small></div><button class="icon-btn" data-at="close" aria-label="Đóng">${I.x}</button></div>
+    <div class="at-body">
+    ${pics.length ? `<div class="at-pics">${pics.slice(0, 24).map((it) => storyTile(it).replace('<button class="stile"', `<button class="stile" data-at="pic" data-id="${it.id}"`)).join('')}</div>` : ''}
+    ${[...o.done].sort((a, b) => doneTime(b) - doneTime(a)).map(row).join('')}
+    ${todo.length ? `${o.done.length ? '<div class="section-title">Đang làm</div>' : ''}${todo.map(row).join('')}` : ''}
+    <div class="section-title">Nơi nên ghé</div><div class="at-spots">${p.spots.map((x) => `<button data-at="spot" data-name="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+    <div class="actions">${o.kind === 2 ? '' : o.seen ? '<button class="btn ghost" data-at="unbeen">Bỏ đánh dấu</button>' : o.kind ? '' : '<button class="btn ghost" data-at="been">Đã từng đến</button>'}<button class="btn" data-at="make">Tạo dự án ở đây</button></div></div>`;
+  if (box.dataset.h === html) return;
+  const same = box.dataset.p === p.id, top = same && $('.at-body', box) ? $('.at-body', box).scrollTop : 0, left = same && $('.at-pics', box) ? $('.at-pics', box).scrollLeft : 0;
+  box.innerHTML = html;
+  box.dataset.h = html;
+  box.dataset.p = p.id;
+  $('.at-body', box).scrollTop = top;
+  if ($('.at-pics', box)) $('.at-pics', box).scrollLeft = left;
+  hydrateImages(box);
+}
+
+async function markProv(id, on) {
+  const fn = (m) => { m.seen = m.seen || {}; if (on) m.seen[id] = { by: S.me, at: Date.now() }; else delete m.seen[id]; return m; };
+  S.map = fn(S.map);
+  renderAll();
+  try {
+    S.map = await S.store.update('map.json', fn, {}, `${nameOf(S.me)} ${on ? 'đánh dấu đã đến' : 'bỏ đánh dấu'} ${provOf(id).n}`);
+    S.mapSha = S.demo ? null : S.store.files.get('map.json');
+  } catch (e) { toast('Chưa lưu được: ' + e.message); S.mapSha = null; S.store.dirty = true; scheduleSync(1500); }
+  renderAll();
+}
+
+function mapList() {
+  const data = footprints(), n = mapCount(data), on = (x) => { const o = data.get(x.id); return o && o.lv && !o.gift; };
+  const look = (x) => { const o = data.get(x.id); return !o ? '' : o.gift ? 'gift' : o.kind === 2 ? 'lit' : o.kind ? 'soft' : o.plan ? 'plan' : ''; };
+  openSheet(`<h3>${n}/63 tỉnh thành</h3>${Object.entries(REGIONS).map(([r, name]) => { const l = PROVINCES.filter((x) => x.r === r).sort((a, b) => a.n.localeCompare(b.n, 'vi')); return `<div class="day-head"><b>${name}</b><span class="day-count">${l.filter(on).length}/${l.length}</span></div><div class="at-provs">${l.map((x) => `<button data-p="${x.id}" class="${look(x)}">${look(x) === 'gift' ? '🎁 ' : ''}${esc(x.n)}</button>`).join('')}</div>`; }).join('')}`, (sh, close) => {
+    sh.onclick = (e) => {
+      const b = e.target.closest('[data-p]');
+      if (!b) return;
+      close();
+      if (b.classList.contains('gift')) scratchCard(b.dataset.p); else pickProv(b.dataset.p);
+    };
+  });
+}
+
+function nextGift() {
+  const id = [...footprints()].filter(([, o]) => o.gift).sort((a, b) => Math.max(...a[1].done.map(doneTime)) - Math.max(...b[1].done.map(doneTime))).map((x) => x[0])[0];
+  if (id) scratchCard(id);
+}
+
+function mapShow() {
+  const id = S.mapNew;
+  S.mapNew = null;
+  if (!id || !atlas) return;
+  atlas.lamp.set(id, 0);
+  atlas.fx.push({ id, kind: 'hold', at: performance.now(), ms: 700 });
+  atlas.focus(id);
+  setTimeout(() => { if (atlas) { atlas.reveal(id); SFX.chime([784, 988, 1319, 1568], 0.09, 0.07); } }, 600);
+}
+
+function scratchCard(id) {
+  const data = footprints(), o = data.get(id), p = provOf(id);
+  if (!o) return;
+  pickProv(null);
+  $('#toast').classList.remove('show');
+  const n = mapCount(data) + 1, pr = [...o.done].sort((a, b) => doneTime(b) - doneTime(a))[0], pic = mapStories(o).find((x) => x.local || x.thumb || x.type === 'image');
+  const ov = $('#overlay');
+  ov.innerHTML = `<div class="viewer sc"><button class="icon-btn sclose" aria-label="Đóng">${I.x}</button><div class="sc-in"><small class="sc-sub">Vùng đất mới</small><b class="sc-name">? ? ?</b><div class="sc-box"><canvas class="sc-art"></canvas><canvas class="sc-foil"></canvas></div><div class="sc-from">${esc(`${pr.emoji || '📁'} ${pr.name}`)}</div><button class="btn block">Mở luôn</button></div></div>`;
+  const box = $('.sc', ov), btn = $('.btn', box);
+  let open = false, last = 0;
+  shapeArt($('.sc-art', box), id, null);
+  if (pic) (pic.local ? Promise.resolve(pic.localUrl) : getImageUrl(pic.thumb || pic.path)).then((u) => { if (box.isConnected) shapeArt($('.sc-art', box), id, u); }).catch(() => {});
+  const leave = () => { closeOverlay(); if (S.tab === 'map') renderMap(); };
+  const clear = foil($('.sc-foil', box), {
+    rub: () => { const t = performance.now(); if (t - last > 75) { last = t; noise(0.09, { vol: 0.05, freq: 2600 + Math.random() * 1600, q: 0.9, attack: 0.01 }); } },
+    done: () => {
+      open = true;
+      LS.set(mapKey(), { ...(LS.get(mapKey()) || {}), [id]: 2 });
+      S.mapNew = id;
+      box.classList.add('open');
+      $('.sc-sub', box).textContent = `Vùng đất thứ ${n}`;
+      $('.sc-name', box).textContent = p.n;
+      btn.textContent = 'Xem trên bản đồ';
+      SFX.sparkle();
+      SFX.coin(0.3);
+      if (navigator.vibrate) navigator.vibrate([20, 40, 30]);
+    },
+  });
+  btn.onclick = () => (open ? leave() : clear());
+  $('.sclose', box).onclick = leave;
+}
+
 const EMOJI_PROJ = ['📁', '🏠', '🏪', '✈️', '🏕️', '💼', '📈', '🛒', '🚗', '📚', '🎯', '🎂', '🎁', '🛠️', '💰', '🌱'];
 
-function projectForm(p) {
+function provField(sheet, p) {
+  const box = $('#pv-in', sheet);
+  let own = Array.isArray(p.prov) ? [...p.prov] : null;
+  const list = () => (own || provsOf({ name: $('#pn', sheet).value, desc: $('#pd', sheet).value })).filter(provOf);
+  const paint = () => {
+    const on = list();
+    box.innerHTML = `${on.map((id) => `<button type="button" class="prov-on" data-off="${id}">📍 ${esc(provOf(id).n)}${I.x}</button>`).join('')}<label class="prov-add">${I.plus}<span>Thêm</span><select aria-label="Thêm tỉnh thành"><option value=""></option>${Object.entries(REGIONS).map(([r, n]) => `<optgroup label="${n}">${PROVINCES.filter((x) => x.r === r && !on.includes(x.id)).sort((a, b) => a.n.localeCompare(b.n, 'vi')).map((x) => `<option value="${x.id}">${x.n}</option>`).join('')}</optgroup>`).join('')}</select></label>`;
+    box.dataset.on = on.join();
+  };
+  box.onclick = (e) => { const b = e.target.closest('[data-off]'); if (!b) return; own = list().filter((x) => x !== b.dataset.off); paint(); };
+  box.onchange = (e) => { if (!e.target.value) return; own = [...list(), e.target.value]; paint(); };
+  const auto = () => { if (!own && list().join() !== box.dataset.on) paint(); };
+  $('#pn', sheet).addEventListener('input', auto);
+  $('#pd', sheet).addEventListener('input', auto);
+  paint();
+  return () => own;
+}
+
+function projectForm(p, pre) {
   const isNew = !p;
-  p = p || { emoji: '📁', name: '', desc: '', budget: 0, days: 0, start: '' };
+  p = p || { emoji: '📁', name: '', desc: '', budget: 0, days: 0, start: '', ...pre };
   openSheet(`
     <h3>${isNew ? 'Dự án mới' : 'Sửa dự án'}</h3>
     <div class="field"><span>Biểu tượng</span><div class="color-pick" id="emo">${EMOJI_PROJ.map((e) => `<button data-e="${e}" class="${e === p.emoji ? 'on' : ''}">${e}</button>`).join('')}</div></div>
     <label class="field"><span>Tên dự án</span><input class="input" id="pn" value="${esc(p.name)}" placeholder="Sửa văn phòng"></label>
+    <div class="field"><span>Tỉnh thành</span><div class="prov-in" id="pv-in"></div></div>
     <label class="field"><span>Mô tả</span><textarea class="input" id="pd" rows="3">${esc(p.desc || '')}</textarea></label>
     <label class="field"><span>Ngân sách</span><input class="input" id="pb" inputmode="decimal" value="${moneyInput(p.budget)}" placeholder="5tr"></label>
     <div class="row">
@@ -2355,6 +2637,7 @@ function projectForm(p) {
     <div class="actions"><button class="btn ghost" id="cancel">Huỷ</button><button class="btn" id="save">${isNew ? 'Tạo dự án' : 'Lưu'}</button></div>
   `, (sheet, close) => {
     let emoji = p.emoji || '📁';
+    const ownProv = provField(sheet, p);
     $('#emo', sheet).onclick = (e) => { const b = e.target.closest('[data-e]'); if (!b) return; emoji = b.dataset.e; $$('#emo button', sheet).forEach((x) => x.classList.toggle('on', x === b)); };
     $('#cancel', sheet).onclick = close;
     if (isNew) setTimeout(() => $('#pn', sheet).focus(), 250);
@@ -2362,8 +2645,10 @@ function projectForm(p) {
       const name = $('#pn', sheet).value.trim();
       if (!name) return toast('Nhập tên dự án');
       const vals = { name, emoji, desc: $('#pd', sheet).value.trim(), budget: parseMoney($('#pb', sheet).value), days: Math.max(0, Math.min(60, parseInt($('#pdays', sheet).value, 10) || 0)), start: $('#pstart', sheet).value || '' };
+      if (ownProv()) vals.prov = ownProv();
       close();
       if (isNew) {
+        if (S.tab === 'map') { S.tab = 'projects'; S.projView = 'tasks'; S.filter = 'all'; S.fromMap = true; }
         const np = { id: uid(), ...vals, tasks: [], createdBy: S.me, createdAt: Date.now() };
         S.openProject = np.id;
         mutateProjects((d) => { if (!d.projects.some((x) => x.id === np.id)) d.projects.unshift(np); }, `${nameOf(S.me)} tạo dự án ${name}`);
@@ -2846,6 +3131,7 @@ function renderProjectDetail(view, p) {
     ${seg}
     <div class="card">
       ${p.desc ? `<div class="muted proj-desc">${esc(p.desc)}</div>` : ''}
+      ${provsOf(p).some(provOf) ? `<div class="prov-row">${provsOf(p).filter(provOf).map((id) => `<button class="chip accent" data-prov="${id}">📍 ${esc(provOf(id).n)}</button>`).join('')}</div>` : ''}
       <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:22px">${s.pct}%</b><span class="muted">${s.done}/${s.total} nhiệm vụ${nDays ? ` · ${nDays} ngày${p.start ? ` từ ${fmtDate(p.start)}` : ''}` : ''}</span></div>
       <div class="progress"><div style="width:${s.pct}%"></div></div>
       <div class="summary">
@@ -2885,6 +3171,8 @@ function renderProjectDetail(view, p) {
     const pd = e.target.closest('.proj-desc');
     if (pd) { pd.classList.toggle('open'); return; }
     if (e.target.closest('[data-plan]')) return planProject(p.id);
+    const pr0 = e.target.closest('[data-prov]');
+    if (pr0) return openMap(pr0.dataset.prov);
     const rt = e.target.closest('[data-rate]');
     if (rt) { rateProject(p, parseInt(rt.dataset.rate, 10)); return; }
     const ad = e.target.closest('[data-addday]');
@@ -2903,7 +3191,7 @@ function renderProjectDetail(view, p) {
         const t = pr?.tasks.find((x) => x.id === id);
         if (t) markDone(pr, t, val);
       }, `${nameOf(S.me)} ${val ? 'hoàn thành' : 'mở lại'}: ${cur ? cur.title : ''}`);
-      return payReward(win);
+      return payReward(win, p.id);
     }
     const ed = e.target.closest('[data-edit]');
     if (ed) taskForm(p.id, ed.dataset.edit);
@@ -3285,8 +3573,8 @@ function composeStory(pid, files) {
   });
 }
 
-function openStory(pid, id) {
-  const list = pid ? storyList(pid) : libraryList();
+function openStory(pid, id, some) {
+  const list = some || (pid ? storyList(pid) : libraryList());
   let i = Math.max(0, list.findIndex((x) => x.id === id));
   const ov = $('#overlay');
   ov.innerHTML = `<div class="viewer sview">
@@ -3303,7 +3591,7 @@ function openStory(pid, id) {
     const it = list[i], from = pid ? null : findProject(it.pid);
     const media = $('.smedia', box);
     $('.swho', box).innerHTML = `<b>${esc(nameOf(it.by))}</b><small>${fullDate(it.ts)} · ${i + 1}/${list.length}</small>${from ? `<button class="sfrom">${esc(`${from.emoji || '📁'} ${from.name}`)}</button>` : ''}`;
-    if (from) $('.sfrom', box).onclick = () => { closeOverlay(); S.openProject = from.id; S.filter = 'all'; S.projView = 'story'; renderAll(); };
+    if (from) $('.sfrom', box).onclick = () => { closeOverlay(); openProj(from.id, 'story'); };
     $('.scap', box).textContent = it.caption || '';
     $('.scap', box).hidden = !it.caption;
     $('.prev', box).hidden = i === 0;
@@ -5454,7 +5742,7 @@ function taskForm(pid, tid) {
         Object.assign(x, vals);
         if (done !== !!x.done) markDone(pr, x, done);
       }, `${nameOf(S.me)} sửa nhiệm vụ: ${title}`);
-      payReward(win);
+      payReward(win, pid);
     };
   });
 }
@@ -5519,7 +5807,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 4.2</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 4.3</p>
   </div></div>`;
   const pr = $('#petrem');
   if (pr) pr.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) { LS.set('petRemind', +b.dataset.r); syncReminders(); renderSettings(); } };
@@ -5846,8 +6134,9 @@ function handleBack() {
   if (overlayOpen()) { closeOverlay(); return true; }
   if (S.picker) { S.picker = null; renderPicker(); return true; }
   if (S.tab === 'projects' && S.openProject && S.projView === 'story') { S.projView = 'tasks'; renderAll(); return true; }
-  if (S.tab === 'projects' && S.openProject) { S.openProject = null; renderAll(); return true; }
+  if (S.tab === 'projects' && S.openProject) { leaveProject(); return true; }
   if (S.tab === 'projects' && S.home === 'lib') { goHome('list'); return true; }
+  if (S.tab === 'map' && S.mapAt) { pickProv(null); return true; }
   if (S.tab !== 'chat' && S.ready) { switchTab('chat'); return true; }
   return false;
 }

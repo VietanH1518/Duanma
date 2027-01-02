@@ -45,6 +45,14 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Ảnh và video được giữ trên máy sau lần xem đầu, đồng thời lưu một bản trong repo dữ liệu
 - Tải lên chạy nền, đóng ứng dụng giữa chừng thì lần mở sau tự tải tiếp
 
+**Bản đồ**
+- Bản đồ dấu chân 63 tỉnh thành cùng quần đảo Hoàng Sa và Trường Sa. Mỗi dự án hoàn thành ở tỉnh nào thì tỉnh đó sáng lên, đi càng nhiều tỉnh càng rực và cả bản đồ càng sáng
+- Tự nhận tỉnh từ tên và mô tả dự án qua hơn 500 địa danh, ví dụ Đà Lạt là Lâm Đồng, Phú Quốc là Kiên Giang. Mục Tỉnh thành trong dự án cho phép thêm hoặc bỏ, một dự án có thể qua nhiều tỉnh
+- Tỉnh vừa hoàn thành nhận một thẻ cào, cào ra hình tỉnh cùng ảnh story mới nhất rồi sáng lên trên bản đồ. Mỗi người cào trên máy của mình
+- Chụm hai ngón, chạm hai lần hoặc dùng nút để phóng to thu nhỏ, kéo để di chuyển, phóng gần thì hiện ảnh story trên từng tỉnh
+- Chạm vào tỉnh để xem dự án đã xong, dự án đang làm, ảnh story, nơi nên ghé, tạo dự án mới ngay tại đó hoặc đánh dấu Đã từng đến
+- Danh sách tỉnh theo ba miền và danh hiệu theo số tỉnh đã đi
+
 **Thú cưng**
 - Ngôi nhà nhiều phòng cho mèo, hai người cùng chăm: phòng khách có bể cá, nhà ăn, nhà vệ sinh, phòng ngủ, phòng game và sân vườn. Vuốt ngang hoặc chạm biểu tượng để đổi phòng, vòng quanh biểu tượng cho biết chỉ số của phòng đó
 - Căn phòng vẽ kiểu 2.5D có khối, bóng và chiều sâu
@@ -232,6 +240,7 @@ stories/<dự án>/<id>.mp4  ảnh, video gốc và ảnh thu nhỏ
 members.json              tên hiển thị
 mood.json                 trạng thái hiện trên widget
 push.json                 máy đã bật thông báo và khoá gửi
+map.json                  tỉnh được đánh dấu đã từng đến
 live.json                 địa chỉ Firebase, mã phòng và khoá mã hoá
 state/u1.json             mốc đã xem của từng người
 ```
@@ -244,3 +253,4 @@ state/u1.json             mốc đã xem của từng người
 - Video story tối đa 40 MB mỗi tệp. Nên quay ở chất lượng 1080p trở xuống.
 - Video quay bằng iPhone ở định dạng HEVC có thể không phát được trên một số máy Android. Trên iPhone vào **Cài đặt → Camera → Định dạng**, chọn **Tương thích nhất** để quay video MP4 dùng được trên mọi máy.
 - Repo GitHub nên giữ dưới 1 GB đến 5 GB. Story xoá trong ứng dụng vẫn còn trong lịch sử của repo dữ liệu.
+- Ranh giới tỉnh thành lấy từ gói [@svg-maps/vietnam](https://www.npmjs.com/package/@svg-maps/vietnam), giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), đã rút gọn nét vẽ.
