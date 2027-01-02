@@ -16,6 +16,8 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Hơn 1.000 emoji chia theo nhóm, nhớ các emoji dùng gần đây, thả cảm xúc bằng emoji bất kỳ
 - Trợ lý Matcha: thêm @matcha vào tin nhắn để hỏi, bấm Trả lời dưới câu của Matcha để hỏi tiếp, cả hai người đều thấy câu trả lời. Cần khoá Gemini trong Cài đặt
 - Cài đặt Matcha: điều nên biết, giọng nói, độ dài, cách xưng hô, yêu cầu riêng, đọc tin nhắn gần đây, hỏi thử trước khi lưu
+- Gửi trạng thái như Đói, Thèm matcha, Mệt quá, tự tạo mẫu với icon, chữ và màu nền riêng. Người kia thấy trên widget ngoài màn hình chính và cạnh tên trong khung chat
+- Widget Android 2x1 có sẵn trong APK, widget iPhone chạy qua ứng dụng Scriptable, bấm biểu tượng Matcha trên khung chat để thêm
 - Trạng thái đã xem, đếm tin chưa đọc
 
 **Dự án**

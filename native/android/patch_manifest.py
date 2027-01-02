@@ -32,6 +32,17 @@ comp = '''
             android:name=".ReminderReceiver"
             android:exported="false" />
         <receiver
+            android:name=".MoodWidget"
+            android:exported="true"
+            android:label="Trạng thái">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/mood_widget" />
+        </receiver>
+        <receiver
             android:name=".BootReceiver"
             android:exported="false">
             <intent-filter>

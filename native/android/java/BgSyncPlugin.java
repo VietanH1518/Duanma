@@ -66,8 +66,10 @@ public class BgSyncPlugin extends Plugin {
         SharedPreferences.Editor ed = BgPoller.prefs(ctx).edit();
         String mode = call.getString("mode", "off");
         ed.putString("mode", mode);
-        if ("off".equals(mode)) {
+        boolean wipe = call.getBoolean("wipe", false);
+        if (wipe || ("off".equals(mode) && !MoodWidget.any(ctx))) {
             ed.remove("token");
+            if (wipe) ed.remove("mood").remove("otherName");
         } else {
             String[] keys = { "owner", "repo", "branch", "token", "me", "other", "meName", "otherName" };
             for (String k : keys) {
@@ -82,7 +84,29 @@ public class BgSyncPlugin extends Plugin {
         ed.apply();
         BgPoller.ensureChannels(ctx);
         apply(ctx);
+        MoodWidget.render(ctx);
         call.resolve(status(ctx));
+    }
+
+    @PluginMethod
+    public void setMood(PluginCall call) {
+        Context ctx = getContext();
+        SharedPreferences.Editor ed = BgPoller.prefs(ctx).edit();
+        for (String k : new String[] { "other", "otherName" }) {
+            String v = call.getString(k);
+            if (v != null) ed.putString(k, v);
+        }
+        ed.apply();
+        MoodWidget.save(ctx, call.getString("json", "{}"));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void pinWidget(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("ok", MoodWidget.pin(getContext()));
+        r.put("count", MoodWidget.ids(getContext()).length);
+        call.resolve(r);
     }
 
     @PluginMethod
@@ -220,6 +244,7 @@ public class BgSyncPlugin extends Plugin {
     static JSObject status(Context ctx) {
         JSObject r = new JSObject();
         r.put("mode", BgPoller.prefs(ctx).getString("mode", "off"));
+        r.put("widgets", MoodWidget.ids(ctx).length);
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         r.put("notifications", Build.VERSION.SDK_INT < 24 || nm.areNotificationsEnabled());
         PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);

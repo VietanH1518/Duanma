@@ -112,6 +112,11 @@ public final class BgPoller {
                 for (int i = 0; i < files.length(); i++) {
                     JSONObject f = files.getJSONObject(i);
                     String name = f.optString("filename");
+                    if (MoodWidget.FILE.equals(name)) {
+                        Resp raw = get(base + "/contents/" + name + "?ref=" + head, token, "application/vnd.github.raw+json", null);
+                        if (raw.code == 200) MoodWidget.save(ctx, raw.body);
+                        continue;
+                    }
                     if (!chat.matcher(name).matches() || "removed".equals(f.optString("status"))) continue;
                     Resp raw = get(base + "/contents/" + name + "?ref=" + head, token, "application/vnd.github.raw+json", null);
                     if (raw.code != 200) continue;
@@ -128,15 +133,18 @@ public final class BgPoller {
                 }
             }
             List<String> acts = new ArrayList<>();
+            String moodTag = otherName + " gửi trạng thái: ", mood = null;
             if (commits != null && !otherName.isEmpty()) {
                 for (int i = 0; i < commits.length(); i++) {
                     String msg = commits.getJSONObject(i).getJSONObject("commit").optString("message");
                     int nl = msg.indexOf('\n');
                     if (nl >= 0) msg = msg.substring(0, nl);
                     if (!msg.startsWith(otherName + " ") || msg.endsWith(" đã xem") || acts.contains(msg)) continue;
-                    acts.add(msg);
+                    if (msg.startsWith(moodTag)) mood = msg.substring(moodTag.length());
+                    else acts.add(msg);
                 }
             }
+            if (mood != null) lines.add(mood);
             ed.putString("head", head).putLong("lastTs", maxTs);
             if (!lines.isEmpty()) {
                 JSONArray pend = new JSONArray(p.getString("pendingMsg", "[]"));

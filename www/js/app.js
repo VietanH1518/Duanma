@@ -7,7 +7,8 @@ import { CAT_BODY } from './cat.js';
 import { cat } from './acts.js';
 import { suggest, daysFrom, outline } from './plan.js';
 import { checkKey } from './gem.js';
-import { BOT, DEF, TONE, SIZE, pack, nearby, paintTag, isAsk, thread, answer } from './matcha.js';
+import { BOT, DEF, TONE, SIZE, pack, nearby, paintTag, isAsk, thread, answer, unlock } from './matcha.js';
+import { COLORS, MOODS, ICONS, ink, okColor, moodOf, sameMood, linkCode } from './mood.js';
 import { ROOMS, ROOM, SCENE, HOME, HOME_ITEMS, HOME_CATS, HOME_OPT, ROOM_CATS, homeKey, homeOn, homeThumb, homePreview, mountDefs, drawRoom, setActor } from './rooms.js';
 
 const APP = 'Duanma';
@@ -52,6 +53,7 @@ if (isNative) {
 const AppPlugin = nativePlugin('App');
 
 const I = {
+  matcha: '<svg viewBox="0 0 32 32"><path d="M23.5 14.5h1.6a3.9 3.9 0 0 1 0 7.8h-2.3" fill="none" stroke="#5d8f42" stroke-width="2.4"/><path d="M5 12h20v8.5a7.5 7.5 0 0 1-7.5 7.5h-5A7.5 7.5 0 0 1 5 20.5z" fill="#fff" stroke="#5d8f42" stroke-width="2"/><ellipse cx="15" cy="12" rx="10" ry="3.1" fill="#9ccc65" stroke="#5d8f42" stroke-width="2"/><circle cx="11.6" cy="19.6" r="1.35" fill="#2f4a22"/><circle cx="18.4" cy="19.6" r="1.35" fill="#2f4a22"/><path d="M13.4 21.9q1.6 1.5 3.2 0" fill="none" stroke="#2f4a22" stroke-width="1.5" stroke-linecap="round"/><circle cx="9.3" cy="22" r="1.2" fill="#ffc1c1"/><circle cx="20.7" cy="22" r="1.2" fill="#ffc1c1"/><path d="M12 6.8q-1.6-1.9 0-3.8M17.4 6.8q-1.6-1.9 0-3.8" fill="none" stroke="#9ccc65" stroke-width="1.9" stroke-linecap="round"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
   paw: '<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="16.5" rx="5.2" ry="4.3"/><ellipse cx="5.6" cy="11" rx="2.2" ry="2.8"/><ellipse cx="18.4" cy="11" rx="2.2" ry="2.8"/><ellipse cx="9" cy="6.6" rx="2.1" ry="2.8"/><ellipse cx="15" cy="6.6" rx="2.1" ry="2.8"/></svg>',
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
@@ -161,7 +163,7 @@ const S = {
   openProject: null, filter: 'all', projView: 'tasks',
   stories: {}, storyShas: {}, storyQ: new Map(),
   replyTo: null, picker: null, pickerTab: 'emoji',
-  pet: null, petSha: null, pins: [], pinSha: null, oldDays: new Map(),
+  pet: null, petSha: null, pins: [], pinSha: null, oldDays: new Map(), mood: {}, moodSha: null,
   gifs: [], gifSha: null, prefs: {}, prefsSha: null, gifRes: null, gifErr: '', gifSaved: false,
   online: true, lastSync: 0, syncing: false, ready: false,
   notifiedTs: 0, asks: new Map(),
@@ -386,7 +388,7 @@ function saveCache() {
       members: S.members, membersSha: S.membersSha,
       reads: S.reads, readShas: S.readShas,
       stories: S.stories, storyShas: S.storyShas,
-      pet: S.pet, petSha: S.petSha, pins: S.pins, pinSha: S.pinSha,
+      pet: S.pet, petSha: S.petSha, pins: S.pins, pinSha: S.pinSha, mood: S.mood, moodSha: S.moodSha,
       gifs: S.gifs, gifSha: S.gifSha, prefs: S.prefs, prefsSha: S.prefsSha,
       pending,
     });
@@ -407,6 +409,7 @@ async function restoreCache() {
   S.stories = c.stories || {}; S.storyShas = c.storyShas || {};
   S.pet = c.pet || null; S.petSha = c.petSha;
   S.pins = c.pins || []; S.pinSha = c.pinSha;
+  S.mood = c.mood || {}; S.moodSha = c.moodSha; S._moodSeen = true;
   S.gifs = c.gifs || []; S.gifSha = c.gifSha; S.prefs = c.prefs || {}; S.prefsSha = c.prefsSha;
   for (const p of c.pending || []) {
     const q = { ...p, status: 'sending' };
@@ -419,6 +422,7 @@ async function restoreCache() {
   for (const pid of Object.keys(S.stories)) blobs.push([S.storyShas[pid], S.stories[pid]]);
   blobs.push([S.gifSha, S.gifs], [S.prefsSha, S.prefs]);
   if (S.pinSha) blobs.push([S.pinSha, S.pins]);
+  if (S.moodSha) blobs.push([S.moodSha, S.mood]);
   if (S.pet) blobs.push([S.petSha, S.pet]);
   S.store.seed(c.store, blobs);
   S.lastSync = c.at;
@@ -448,6 +452,7 @@ async function afterUnlock() {
     if (S.storyQ.size) flushStories();
     if (BG && !S.demo) {
       await bgConfigure();
+      pushMood();
       if (!LS.get('bgAsked') && LS.get('bgMode', 'saver') !== 'off') { LS.set('bgAsked', 1); BG.requestNotifications().catch(() => {}); }
     }
     if (S.demo && !S.store.has('projects.json')) await seedDemo();
@@ -619,6 +624,7 @@ function scheduleSync(ms) {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { LS.set('hiddenAt', Date.now()); return; }
   lockCheck();
+  if (S._pin) { S._pin = 0; bgConfigure().then(pushMood); }
   if (S.ready) { scheduleSync(50); markRead(); setTimeout(dailyBrief, 800); for (const [id, a] of S.asks) if (a.err && !a.again) { a.again = 1; askMatcha(id); } }
 });
 window.addEventListener('online', () => S.ready && scheduleSync(50));
@@ -668,6 +674,7 @@ async function sync(force = false) {
     watch('members.json', 'membersSha', {}, (d) => { S.members = d; });
     watch('gifs.json', 'gifSha', [], (d) => { S.gifs = d; });
     watch('pins.json', 'pinSha', [], (d) => { S.pins = d; });
+    watch('mood.json', 'moodSha', {}, (d) => { const o = moodOf(S.mood, S.other), n = moodOf(d, S.other); S.mood = d || {}; pushMood(); if (S._moodSeen && n && (!o || o.at !== n.at)) moodNews(n); });
     watch('pet.json', 'petSha', null, (d) => { S.pet = d; });
     watch('prefs.json', 'prefsSha', {}, (d) => { S.prefs = d; });
     const storyIds = new Set(Object.values(S.stories).flat().map((x) => x.id));
@@ -694,6 +701,7 @@ async function sync(force = false) {
       S.notifiedTs = Math.max(...fresh.map((m) => m.ts));
       notifyIncoming(fresh[fresh.length - 1]);
     }
+    S._moodSeen = true;
     if (S.ready) renderAll();
     bgSetHead();
   } finally {
@@ -849,7 +857,8 @@ function renderTopbar() {
   const status = S.online ? `<span class="dot"></span>Đã đồng bộ ${S.lastSync ? hhmm(S.lastSync) : ''}` : '<span class="dot off"></span>Mất kết nối, đang thử lại';
   if (S.tab === 'chat') {
     tb.innerHTML = `<div class="avatar ${avatarCls(S.other)}">${esc(initials(nameOf(S.other)))}</div>
-      <div class="title"><b>${esc(nameOf(S.other))}</b><small>${status}</small></div>
+      <div class="title"><div class="who-row"><b>${esc(nameOf(S.other))}</b>${moodPill(moodOf(S.mood, S.other))}</div><small>${status}</small></div>
+      <button class="icon-btn bot-btn" id="tb-bot" title="Matcha" aria-label="Matcha">${I.matcha}</button>
       <button class="icon-btn" id="tb-find" title="Tìm tin nhắn">${I.search}</button>
       <button class="icon-btn" id="tb-sync" title="Đồng bộ">${I.sync}</button>`;
   } else if (S.tab === 'pet') {
@@ -871,6 +880,10 @@ function renderTopbar() {
     tb.innerHTML = `<div class="title"><b>${{ projects: 'Dự án', pet: 'Thú cưng' }[S.tab] || 'Cài đặt'}</b><small>${status}</small></div>
       <button class="icon-btn" id="tb-sync" title="Đồng bộ">${I.sync}</button>`;
   }
+  const bt = $('#tb-bot');
+  if (bt) bt.onclick = botMenu;
+  const mp = $('#tb-mood');
+  if (mp) mp.onclick = () => moodForm();
   const fd = $('#tb-find');
   if (fd) fd.onclick = openSearch;
   const sb = $('#tb-sync');
@@ -890,7 +903,7 @@ function renderChat() {
       <div class="scroll" id="chat-scroll"><div class="messages" id="msgs"></div></div>
       <div class="composer-wrap" id="composer-wrap">
         <div class="reply-bar hidden" id="reply-bar"><div id="reply-text"></div><button class="icon-btn" id="reply-x">${I.x}</button></div>
-        <button class="at-chip hidden" id="at-chip">🍵 @matcha</button>
+        <button class="at-chip hidden" id="at-chip">${I.matcha}@matcha</button>
         <div class="composer">
           <button class="icon-btn" id="btn-img" title="Gửi ảnh">${I.image}</button>
           <button class="icon-btn" id="btn-stk" title="Sticker và emoji">${I.smile}</button>
@@ -930,7 +943,7 @@ function renderChat() {
     html += renderMsg(m, mine, cont, m === myLast && otherRead >= m.ts, m === myLast, prev && m.from === BOT && prev.id === m.replyTo);
     prev = m;
   }
-  if ([...S.asks.values()].some((a) => a.wait)) html += '<div class="msg bot first-in-group"><div class="bot-name">🍵 Matcha</div><div class="bubble typing" aria-label="Matcha đang trả lời"><i></i><i></i><i></i></div></div>';
+  if ([...S.asks.values()].some((a) => a.wait)) html += '<div class="msg bot first-in-group"><div class="bot-name">' + I.matcha + 'Matcha</div><div class="bubble typing" aria-label="Matcha đang trả lời"><i></i><i></i><i></i></div></div>';
   list.innerHTML = html;
   hydrateImages(list);
   if (player.id) paintAudio(player.id);
@@ -1004,7 +1017,7 @@ function renderMsg(m, mine, cont, seen, last, near) {
     else if (!(a && a.wait) && (a || Date.now() - m.ts > 90000) && Date.now() - m.ts < 864e5) meta += `<div class="meta"><button class="link" data-ask="${m.id}">Hỏi Matcha</button></div>`;
   }
   if (isPinned(m.id)) meta = `<div class="meta pinned">📌 Đã ghim</div>${meta}`;
-  return `<div class="${cls}" data-mid="${m.id}">${bot && !cont ? '<button class="bot-name" data-botset="1">🍵 Matcha</button>' : ''}${quote}${inner}${reacts}${meta}</div>`;
+  return `<div class="${cls}" data-mid="${m.id}">${bot && !cont ? '<button class="bot-name" data-botset="1">${I.matcha}Matcha</button>' : ''}${quote}${inner}${reacts}${meta}</div>`;
 }
 
 const msgPreview = (m) => (m.deleted ? 'Đã thu hồi' : m.type === 'poll' ? '📊 ' + ((m.poll && m.poll.q) || '') : m.type === 'image' ? '📷 Ảnh' : m.type === 'sticker' ? 'Sticker' : m.type === 'audio' ? '🎤 Tin nhắn thoại' : m.type === 'gif' ? 'GIF' : (m.text || '').slice(0, 80));
@@ -1078,7 +1091,7 @@ function bindComposer() {
     const ak = e.target.closest('[data-ask]');
     if (ak) return askMatcha(ak.dataset.ask);
     if (e.target.closest('[data-gkey]')) return geminiForm();
-    if (e.target.closest('[data-botset]')) return matchaForm();
+    if (e.target.closest('[data-botset]')) return botMenu();
     const rb = e.target.closest('[data-rep]');
     if (rb) return setReply(rb.dataset.rep);
     const msgEl = e.target.closest('[data-mid]');
@@ -2144,11 +2157,167 @@ function planProject(pid) {
   });
 }
 
+function passGate(next) {
+  openSheet(`<h3>Cài đặt Matcha</h3>
+    <form id="gate"><label class="field"><span>Mật khẩu</span><input class="input" id="gp" type="password" autocomplete="off" autocapitalize="off"></label>
+    <div class="err" id="err"></div>
+    <div class="actions"><button type="button" class="btn ghost" id="cancel">Huỷ</button><button class="btn" id="go">Mở</button></div></form>`, (sh, close) => {
+    const inp = $('#gp', sh), b = $('#go', sh);
+    setTimeout(() => inp.focus(), 250);
+    $('#cancel', sh).onclick = close;
+    $('#gate', sh).onsubmit = async (e) => {
+      e.preventDefault();
+      if (!inp.value || b.disabled) return;
+      b.disabled = true; $('#err', sh).textContent = '';
+      const ok = await unlock(inp.value).catch(() => false);
+      b.disabled = false;
+      if (!sh.isConnected) return;
+      if (ok) return next();
+      $('#err', sh).textContent = 'Sai mật khẩu';
+      inp.select();
+    };
+  });
+}
+
+const moodPill = (m) => (m ? `<button class="mood-pill" id="tb-mood" style="background:${m.bg};color:${ink(m.bg)}">${esc(`${m.icon || ''} ${m.text}`.trim())}</button>` : '');
+const moodTime = (at) => (!at ? '' : new Date(at).toDateString() === new Date().toDateString() ? hhmm(at) : `${pad(new Date(at).getDate())}/${pad(new Date(at).getMonth() + 1)}`);
+const moodCard = (m, name, at) => `<div class="mw${[...m.text].length > 11 ? ' xs' : [...m.text].length > 8 ? ' sm' : ''}" style="background:${m.bg};color:${ink(m.bg)}">${m.icon ? `<span class="mw-i">${esc(m.icon)}</span>` : ''}<div><b>${esc(m.text)}</b><small>${esc(name)}${at ? ` · ${moodTime(at)}` : ''}</small></div></div>`;
+
+function pushMood() {
+  if (!BG || S.demo || !S.other) return;
+  BG.setMood({ json: JSON.stringify(S.mood || {}), other: S.other, otherName: nameOf(S.other) }).catch(() => {});
+}
+
+function moodNews(m) {
+  const body = `${m.icon || ''} ${m.text}`.trim();
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+    try { new Notification(nameOf(S.other), { body, icon: 'icons/icon-192.png', tag: 'duanma-mood' }); } catch {}
+  } else if (!document.hidden) toast(`${nameOf(S.other)}: ${body}`);
+}
+
+async function mutateMood(fn, label) {
+  S.mood = fn(JSON.parse(JSON.stringify(S.mood || {})));
+  renderTopbar();
+  try {
+    S.mood = await S.store.update('mood.json', (d) => fn(d || {}), {}, label);
+    S.moodSha = S.store.files.get('mood.json');
+    saveCache();
+    return true;
+  } catch (e) { toast('Chưa gửi được: ' + e.message); S.moodSha = null; S.store.dirty = true; scheduleSync(1500); return false; }
+}
+
+function botMenu() {
+  const my = moodOf(S.mood, S.me);
+  openSheet(`<div class="bot-head"><span class="bot-face">${I.matcha}</span><div><b>Matcha</b><small>${my ? `Bạn đang để ${esc(`${my.icon || ''} ${my.text}`.trim())}` : 'Trợ lý của hai bạn'}</small></div></div>
+    <button class="choice" data-b="mood"><span class="em">${I.smile}</span><div><b>Gửi widget</b></div></button>
+    <button class="choice" data-b="widget"><span class="em">${I.plus}</span><div><b>Thêm widget</b></div></button>
+    <button class="choice" data-b="ask"><span class="em">${I.chat}</span><div><b>Hỏi Matcha</b></div></button>
+    <button class="choice" data-b="set"><span class="em">${I.gear}</span><div><b>Cài đặt Matcha</b></div></button>`, (sh, close) => {
+    sh.onclick = (e) => {
+      const b = e.target.closest('[data-b]');
+      if (!b) return;
+      const x = b.dataset.b;
+      if (x === 'mood') return moodForm();
+      if (x === 'widget') return widgetGuide();
+      if (x === 'set') return passGate(matchaForm);
+      close();
+      const t = $('#txt');
+      if (!t) return;
+      if (!/@matcha/i.test(t.value)) t.value = `@matcha ${t.value}`;
+      t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+      t.dispatchEvent(new Event('input'));
+    };
+  });
+}
+
+function moodForm() {
+  const my = moodOf(S.mood, S.me), cur = { ...(my || MOODS[0]) };
+  openSheet(`<h3>Gửi trạng thái cho ${esc(nameOf(S.other))}</h3>
+    <div class="mw-wrap" id="mw"></div>
+    <div class="mood-grid" id="mg"></div>
+    <div class="mood-edit"><button class="input mood-ic" id="mi" aria-label="Chọn icon"></button><input class="input" id="mx" maxlength="24" placeholder="Đang nghĩ gì" autocomplete="off"></div>
+    <div class="mood-icons hidden" id="ml">${ICONS.map((e) => `<button data-e="${e}">${e}</button>`).join('')}<button data-e="" aria-label="Không có icon">${I.x}</button><input class="input" id="me" maxlength="12" placeholder="Khác" autocomplete="off"></div>
+    <div class="mood-colors" id="mc">${COLORS.map((c) => `<button data-c="${c}" style="background:${c}" aria-label="Màu nền"></button>`).join('')}<label class="mood-any" aria-label="Màu khác"><input type="color" id="mk"></label></div>
+    <div class="actions"><button class="btn ghost" id="keep">Lưu mẫu</button><button class="btn" id="send">Gửi</button></div>
+    ${my ? '<button class="btn ghost block mood-off" id="off">Gỡ trạng thái của bạn</button>' : ''}`, (sh, close) => {
+    const txt = $('#mx', sh), own = () => (S.mood && S.mood.own) || [];
+    const val = () => ({ icon: cur.icon || '', text: txt.value.trim(), bg: okColor(cur.bg) });
+    const paint = () => {
+      const v = val();
+      $('#mw', sh).innerHTML = moodCard({ ...v, text: v.text || 'Đang nghĩ gì' }, nameOf(S.me), Date.now());
+      $('#mi', sh).textContent = v.icon || '＋';
+      $$('[data-c]', sh).forEach((b) => b.classList.toggle('on', b.dataset.c.toLowerCase() === v.bg.toLowerCase()));
+      $$('[data-m]', sh).forEach((b) => b.classList.toggle('on', sameMood(all()[+b.dataset.m], v)));
+      $('#mk', sh).value = v.bg;
+      $('#send', sh).disabled = !v.text;
+      $('#keep', sh).disabled = !v.text || all().some((x) => sameMood(x, v));
+    };
+    const all = () => [...own().map((x) => ({ ...x, bg: okColor(x.bg) })), ...MOODS];
+    const grid = () => { const n = own().length; $('#mg', sh).innerHTML = all().map((x, i) => `<div class="mood-t"><button data-m="${i}" style="background:${x.bg};color:${ink(x.bg)}"><span>${esc(x.icon || '')}</span><b>${esc(x.text)}</b></button>${i < n ? `<button class="mood-x" data-del="${esc(x.id)}" aria-label="Xoá mẫu">${I.x}</button>` : ''}</div>`).join(''); };
+    txt.value = cur.text;
+    grid(); paint();
+    txt.oninput = paint;
+    $('#mg', sh).onclick = (e) => {
+      const d = e.target.closest('[data-del]');
+      if (d) { const id = d.dataset.del; if (!confirm('Xoá mẫu này?')) return; mutateMood((x) => { x.own = (x.own || []).filter((y) => y.id !== id); return x; }, 'Trạng thái: xoá mẫu'); grid(); return paint(); }
+      const b = e.target.closest('[data-m]');
+      if (!b) return;
+      const x = all()[+b.dataset.m];
+      cur.icon = x.icon; cur.bg = x.bg; txt.value = x.text;
+      paint();
+    };
+    $('#mi', sh).onclick = () => $('#ml', sh).classList.toggle('hidden');
+    $('#ml', sh).onclick = (e) => { const b = e.target.closest('[data-e]'); if (!b) return; cur.icon = b.dataset.e; $('#ml', sh).classList.add('hidden'); paint(); };
+    $('#me', sh).oninput = (e) => { const g = [...new Intl.Segmenter('vi', { granularity: 'grapheme' }).segment(e.target.value.trim())].pop(); if (g) { cur.icon = g.segment; paint(); } };
+    $('#mc', sh).onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) { cur.bg = b.dataset.c; paint(); } };
+    $('#mk', sh).oninput = (e) => { cur.bg = e.target.value; paint(); };
+    $('#keep', sh).onclick = () => { const v = { id: uid(), ...val() }; mutateMood((x) => { x.own = [v, ...(x.own || []).filter((y) => y.id !== v.id)].slice(0, 30); return x; }, 'Trạng thái: thêm mẫu'); grid(); paint(); toast('Đã lưu mẫu'); };
+    const set = (v, label, done) => { close(); mutateMood((x) => { if (v) x[S.me] = v; else delete x[S.me]; return x; }, label).then((ok) => { if (ok) toast(done); }); };
+    $('#send', sh).onclick = () => { const v = val(); if (v.text) set({ ...v, at: Date.now() }, `${nameOf(S.me)} gửi trạng thái: ${`${v.icon} ${v.text}`.trim()}`, `Đã gửi cho ${nameOf(S.other)}`); };
+    if (my) $('#off', sh).onclick = () => set(null, 'Trạng thái: gỡ', 'Đã gỡ trạng thái');
+  });
+}
+
+function widgetGuide(os) {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const kind = os || (BG ? 'app' : ios ? 'ios' : 'android'), on = nameOf(S.other);
+  const demo = moodOf(S.mood, S.other) || { ...MOODS[1], at: Date.now() };
+  const tabs = BG ? '' : `<div class="seg" id="wos">${[['android', 'Android'], ['ios', 'iPhone']].map(([k, n]) => `<button data-os="${k}" class="${kind === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+  const step = (n, t, b = '') => `<div class="wstep"><i>${n}</i><div><p>${t}</p>${b}</div></div>`;
+  const body = kind === 'ios' ? `${step(1, 'Cài ứng dụng Scriptable từ App Store', '<a class="btn ghost small" href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Mở App Store</a>')}
+    ${step(2, 'Chép mã widget. Trong Scriptable bấm dấu cộng, dán mã vào, đổi tên thành Duanma rồi bấm Done', '<button class="btn ghost small" id="wcopy">Chép mã widget</button>')}
+    ${step(3, 'Bấm Kết nối, chọn cho phép dán khi được hỏi. Nếu Scriptable không tự chạy, mở Duanma trong Scriptable và bấm nút chạy', '<button class="btn small" id="wlink">Kết nối</button>')}
+    ${step(4, 'Nhấn giữ màn hình chính, bấm Sửa, Thêm tiện ích, chọn Scriptable cỡ nhỏ nhất. Nhấn giữ widget, chọn Sửa tiện ích, mục Script chọn Duanma')}
+    ${step(5, 'Muốn cỡ 2 ô ngang 1 ô dọc, thêm widget Scriptable chữ nhật vào màn hình khoá')}`
+    : kind === 'app' ? `<button class="btn block" id="wpin">Thêm vào màn hình chính</button>
+    <div class="wstep"><div><p>Hoặc nhấn giữ màn hình chính, chọn Tiện ích, tìm Dự án ma rồi kéo widget Trạng thái ra ngoài</p></div></div>`
+    : `${step(1, 'Cài ứng dụng Android', '<a class="btn ghost small" href="https://github.com/VietanH1518/Duanma/releases/latest" target="_blank" rel="noopener">Tải Duanma.apk</a>')}
+    ${step(2, 'Mở ứng dụng, vào Tin nhắn, bấm biểu tượng Matcha rồi chọn Thêm widget')}`;
+  openSheet(`<h3>Thêm widget</h3>${tabs}<div class="mw-wrap">${moodCard(demo, on, demo.at)}</div>${body}<div class="actions"><button class="btn ghost" id="cancel">Đóng</button></div>`, (sh, close) => {
+    $('#cancel', sh).onclick = close;
+    const sg = $('#wos', sh);
+    if (sg) sg.onclick = (e) => { const b = e.target.closest('[data-os]'); if (b && b.dataset.os !== kind) widgetGuide(b.dataset.os); };
+    const pin = $('#wpin', sh);
+    if (pin) pin.onclick = async () => { S._pin = 1; const r = await BG.pinWidget().catch(() => ({})); if (!r.ok) toast('Máy này cần thêm bằng cách nhấn giữ màn hình chính', 4000); };
+    const cp = $('#wcopy', sh);
+    if (cp) {
+      let code = '';
+      fetch('widget/duanma.js').then((r) => (r.ok ? r.text() : '')).then((t) => { code = t; }).catch(() => {});
+      cp.onclick = () => (code ? copyText(code) : toast('Chưa tải được mã, thử lại nhé'));
+      $('#wlink', sh).onclick = async () => {
+        if (S.demo) return toast('Bản dùng thử không kết nối được widget');
+        await copyText(linkCode({ owner: S.cfg.owner, repo: S.cfg.repo, branch: S.store.branch || 'main', token: S.cfg.token, other: S.other, name: on }));
+        if (ios) location.href = 'scriptable:///run/Duanma';
+      };
+    }
+  });
+}
+
 function matchaForm() {
   const v = { ...DEF, ...(S.prefs.matcha || {}) };
   const seg = (k, l) => `<div class="seg" data-seg="${k}">${l.map(([x, n]) => `<button data-v="${x}" class="${String(v[k]) === String(x) ? 'on' : ''}">${n}</button>`).join('')}</div>`;
   openSheet(`<h3>Trợ lý Matcha</h3>
-    <label class="field"><span>Điều Matcha nên biết</span><textarea class="input" id="ma" rows="4" maxlength="2000" placeholder="Hai người làm chung văn phòng ở Hà Nội, một người không ăn được hải sản">${esc(v.about)}</textarea></label>
+    <label class="field"><span>Ngữ cảnh và kiến thức</span><textarea class="input" id="ma" rows="6" maxlength="8000" placeholder="Hai người làm chung văn phòng ở Hà Nội, một người không ăn được hải sản">${esc(v.about)}</textarea></label>
     <div class="field"><span>Giọng nói</span>${seg('tone', Object.entries(TONE).map(([k, x]) => [k, x[0]]))}</div>
     <div class="field"><span>Độ dài câu trả lời</span>${seg('size', Object.entries(SIZE).map(([k, x]) => [k, x[0]]))}</div>
     <div class="row"><label class="field"><span>Matcha xưng</span><input class="input" id="ms" maxlength="20" placeholder="${DEF.self}" value="${esc(v.self)}" autocapitalize="off" autocomplete="off"></label><label class="field"><span>Gọi hai bạn là</span><input class="input" id="my" maxlength="20" placeholder="${DEF.you}" value="${esc(v.you)}" autocapitalize="off" autocomplete="off"></label></div>
@@ -4985,7 +5154,7 @@ function renderSettings() {
     : `<button class="set-item" data-a="lock"><div class="lbl">Khoá ứng dụng<small>${LS.get('pinHash') ? 'Đang bật mã PIN' : 'Chưa đặt mã PIN'}</small></div></button>
       <button class="set-item danger" data-a="forget"><div class="lbl">Đăng xuất khỏi thiết bị này</div></button>`}
     </div>
-    <p class="muted" style="text-align:center;font-size:12px">${APP} 3.7</p>
+    <p class="muted" style="text-align:center;font-size:12px">${APP} 3.8</p>
   </div></div>`;
   const pr = $('#petrem');
   if (pr) pr.onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) { LS.set('petRemind', +b.dataset.r); syncReminders(); renderSettings(); } };
@@ -5007,7 +5176,7 @@ function renderSettings() {
     if (act === 'names') namesForm();
     if (act === 'giphy') giphyForm();
     if (act === 'gemini') geminiForm();
-    if (act === 'matcha') matchaForm();
+    if (act === 'matcha') passGate(matchaForm);
     if (act === 'petrates') petRatesForm();
     if (act === 'bgnotif') {
       if (LS.get('notifAsked')) await BG.openNotificationSettings().catch(() => {});
@@ -5021,7 +5190,7 @@ function renderSettings() {
     if (act === 'chpw') changePassword();
     if (act === 'lock') lockSettings();
     if (act === 'storage') storageSheet();
-    if (act === 'forget' && confirm('Đăng xuất và xoá mã cấu hình khỏi thiết bị này? Dữ liệu trên GitHub vẫn được giữ nguyên.')) { if (BG) await BG.configure({ mode: 'off' }).catch(() => {}); ['session', 'code', 'me', 'lastRead'].forEach(LS.del); SS.del(); caches.delete('duanma-img').catch(() => {}); idbClear().finally(() => location.reload()); }
+    if (act === 'forget' && confirm('Đăng xuất và xoá mã cấu hình khỏi thiết bị này? Dữ liệu trên GitHub vẫn được giữ nguyên.')) { if (BG) await BG.configure({ mode: 'off', wipe: true }).catch(() => {}); ['session', 'code', 'me', 'lastRead'].forEach(LS.del); SS.del(); caches.delete('duanma-img').catch(() => {}); idbClear().finally(() => location.reload()); }
     if (act === 'exitdemo') { LS.del('session'); LS.del('me'); location.reload(); }
     if (act === 'wipedemo' && confirm('Xoá toàn bộ dữ liệu dùng thử?')) { localStorage.removeItem('duanma_demo_db'); ['session', 'me', 'lastRead'].forEach(LS.del); location.reload(); }
   };
