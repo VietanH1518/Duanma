@@ -252,6 +252,67 @@ public class BgSyncPlugin extends Plugin {
         return r;
     }
 
+    static boolean pushHost(String url) {
+        try {
+            java.net.URL u = new java.net.URL(url);
+            String h = u.getHost().toLowerCase(java.util.Locale.US);
+            return "https".equals(u.getProtocol()) && (h.endsWith(".push.apple.com") || h.equals("fcm.googleapis.com") || h.endsWith(".push.services.mozilla.com") || h.endsWith(".notify.windows.com"));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static JSObject post(String url, JSObject headers, byte[] body) throws Exception {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        JSObject r = new JSObject();
+        try {
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(12000);
+            c.setReadTimeout(15000);
+            c.setInstanceFollowRedirects(false);
+            c.setDoOutput(true);
+            c.setFixedLengthStreamingMode(body.length);
+            java.util.Iterator<String> it = headers.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                c.setRequestProperty(k, headers.getString(k));
+            }
+            try (OutputStream o = c.getOutputStream()) {
+                o.write(body);
+            }
+            int code = c.getResponseCode();
+            r.put("status", code);
+            java.io.InputStream in = code >= 400 ? c.getErrorStream() : null;
+            if (in != null) {
+                byte[] buf = new byte[600];
+                int n = in.read(buf);
+                in.close();
+                r.put("body", n > 0 ? new String(buf, 0, n, "UTF-8") : "");
+            }
+        } finally {
+            c.disconnect();
+        }
+        return r;
+    }
+
+    @PluginMethod
+    public void pushSend(final PluginCall call) {
+        final String url = call.getString("url", "");
+        final JSObject headers = call.getObject("headers", new JSObject());
+        final String data = call.getString("body", "");
+        if (!pushHost(url)) {
+            call.reject("Địa chỉ nhận thông báo không hợp lệ");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                call.resolve(post(url, headers, Base64.decode(data, Base64.DEFAULT)));
+            } catch (Exception e) {
+                call.reject(e.getMessage() == null ? "Lỗi mạng" : e.getMessage());
+            }
+        }, "duanma-push").start();
+    }
+
     @PluginMethod
     public void saveBegin(PluginCall call) {
         if (Build.VERSION.SDK_INT < 29) {

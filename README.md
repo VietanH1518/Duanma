@@ -85,6 +85,7 @@ Dữ liệu được lưu trong một repo GitHub riêng tư do chính bạn s�
 - Tự đồng bộ khoảng 2 giây một lần khi đang mở
 - Lưu tin nhắn và dự án trên máy, mở lại là hiện ngay, chỉ tải phần mới
 - Tin nhắn soạn khi mất mạng được giữ lại và tự gửi khi có mạng
+- Trên iPhone đã thêm vào màn hình chính, nhận thông báo cả khi đã đóng ứng dụng, chọn ẩn hoặc hiện nội dung
 - Trên Android, nhận thông báo tin nhắn, story và nhiệm vụ mới cả khi đã đóng ứng dụng
 
 ## Cài đặt
@@ -149,7 +150,11 @@ Trong **Cài đặt → Thông báo khi đóng ứng dụng** có ba chế độ
 
 Khi máy để yên lâu, Android có thể gom các lần kiểm tra lại, thông báo sẽ đến chậm vài phút. Lần kiểm tra không có gì mới không tốn lượt GitHub API.
 
-iPhone chỉ nhận thông báo khi đang mở ứng dụng.
+## Thông báo trên iPhone
+
+Cần iOS 16.4 trở lên và đã thêm ứng dụng vào màn hình chính. Mở ứng dụng từ biểu tượng đó, vào **Cài đặt**, bật **Thông báo khi đóng ứng dụng**.
+
+Ứng dụng Android mã hoá nội dung rồi gửi thẳng tới dịch vụ thông báo của Apple, không qua máy chủ trung gian. Trên Android có nút gửi thử trong **Cài đặt**. Tin nhắn gửi từ trình duyệt chưa báo được cho iPhone đã đóng ứng dụng, vì trình duyệt không được phép gọi dịch vụ này.
 
 ## Khoá ký APK
 
@@ -211,6 +216,8 @@ projects.json             dự án và nhiệm vụ
 stories/<dự án>.json      danh sách story của dự án
 stories/<dự án>/<id>.mp4  ảnh, video gốc và ảnh thu nhỏ
 members.json              tên hiển thị
+mood.json                 trạng thái hiện trên widget
+push.json                 máy đã bật thông báo và khoá gửi
 state/u1.json             mốc đã xem của từng người
 ```
 
