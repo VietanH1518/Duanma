@@ -2,20 +2,23 @@ import { SHAPES, ISLES } from './vn.js';
 import { PROVINCES } from './places.js';
 
 const BOX = [-150, -120, 6300, 8850], TAU = Math.PI * 2;
-const PATH = {}, FAR = {}, IPATH = ISLES.map((i) => new Path2D(i.d));
+const PATH = {}, FAR = {}, CORE = {}, IPATH = ISLES.map((i) => new Path2D(i.d));
 function thin(p, t) {
   const a = p[0], b = p[p.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
   let far = 0, at = 0;
   for (let i = 1; i < p.length - 1; i++) { const d = L ? Math.abs((b[0] - a[0]) * (a[1] - p[i][1]) - (a[0] - p[i][0]) * (b[1] - a[1])) / L : Math.hypot(p[i][0] - a[0], p[i][1] - a[1]); if (d > far) { far = d; at = i; } }
   return far > t ? [...thin(p.slice(0, at + 1), t).slice(0, -1), ...thin(p.slice(at), t)] : [a, b];
 }
-function rough(d) {
+function rough(id) {
   const out = new Path2D();
-  for (const ring of d.split('z')) {
+  let most = 0;
+  for (const ring of SHAPES[id].d.split('z')) {
     const n = (ring.match(/-?\d+/g) || []).map(Number);
     if (n.length < 6) continue;
     const p = [[n[0], n[1]]];
     for (let i = 2; i < n.length; i += 2) p.push([p[p.length - 1][0] + n[i], p[p.length - 1][1] + n[i + 1]]);
+    const xs = p.map((c) => c[0]), ys = p.map((c) => c[1]), b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], size = (b[2] - b[0]) * (b[3] - b[1]);
+    if (size > most) { most = size; CORE[id] = b; }
     const h = p.length >> 1, q = [...thin(p.slice(0, h + 1), 7).slice(0, -1), ...thin(p.slice(h), 7)];
     if (q.length < 3) continue;
     q.forEach((c, i) => (i ? out.lineTo(...c) : out.moveTo(...c)));
@@ -23,7 +26,7 @@ function rough(d) {
   }
   return out;
 }
-for (const p of PROVINCES) { PATH[p.id] = new Path2D(SHAPES[p.id].d); FAR[p.id] = rough(SHAPES[p.id].d); }
+for (const p of PROVINCES) { PATH[p.id] = new Path2D(SHAPES[p.id].d); FAR[p.id] = rough(p.id); }
 const probe = document.createElement('canvas').getContext('2d');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -294,7 +297,7 @@ export class Atlas {
   }
 
   halo(g, id, a) {
-    const b = SHAPES[id].b, r = Math.max(260, Math.hypot(b[2] - b[0], b[3] - b[1]) * 0.85), x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2;
+    const b = CORE[id], r = Math.max(260, Math.hypot(b[2] - b[0], b[3] - b[1]) * 0.85), x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2;
     if (!this.seen([x - r, y - r, x + r, y + r])) return;
     g.globalAlpha = a;
     g.drawImage(glow(), x - r, y - r, r * 2, r * 2);

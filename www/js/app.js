@@ -2270,7 +2270,7 @@ function doneReward(p, t, val) {
 }
 function payReward(w, pid) {
   const n = w.task + w.proj;
-  if (w.proj && mapGift(pid)) setTimeout(() => toast('Có vùng đất mới chờ mở trên bản đồ 🗺️', 3200), 2900);
+  if (w.proj && mapGift(pid)) setTimeout(() => { if (S.tab !== 'map') toast('Có vùng đất mới chờ mở trên bản đồ 🗺️', 3200); }, 2900);
   if (!n) return;
   SFX.coin(0.05);
   if (w.proj) SFX.sparkle();
